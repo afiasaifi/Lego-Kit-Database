@@ -1,0 +1,452 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.sql.SQLException;
+import java.sql.PreparedStatement;
+
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.BufferedReader;
+import java.util.Scanner;
+import java.sql.Types;
+
+
+public class parse {
+    // try{
+    //     static String url = "jdbc:sqlserver://uranium.cs.umanitoba.ca:1433;databaseName=YOUR_DB_NAME;encrypt=true;trustServerCertificate=true;";
+    //     static Connection connection = DriverManager.getConnection(url, "YOUR_USER", "YOUR_PASSWORD");
+    
+    // }catch(SQLException e){
+
+    // }
+    
+    
+    public static void main(String[] args) throws Exception {
+        String OUTPUT = "Create.sql";
+        
+        //MyDatabase db = new MyDatabase();
+        try(FileWriter fw = new FileWriter(OUTPUT,true)){
+            createTables(fw,OUTPUT);
+            populateTables(fw,OUTPUT);
+            fw.close();
+        }catch(IOException e){ 
+            System.out.print(e.getMessage());
+        }
+        /*try{
+        FileReader fr = new FileReader(filename);
+        BufferedReader trainManageReader = new BufferedReader(frr);
+
+    }catch(IOException e){
+        System.out.print(e.getMessage());
+    } */
+		
+	}
+    /**
+     * Returns the sql query to create a theme 
+     */
+    public static  String createThemes(){
+        String createTheme = "CREATE TABLE theme(\n"+
+        "id integer PRIMARY KEY,\n"+
+        "name varchar(100),\n"+
+        "parent_id integer REFERENCES theme(id) \n"+ 
+        ");\n";
+        return createTheme;
+    }
+    /**
+     * Returns the sql query to create a set 
+     */
+    private static String createSets(){
+        String createSet = "CREATE TABLE sets( \n"+
+        "set_num varchar(100) PRIMARY KEY ,\n"+
+        "name varchar(200),\n"+
+        "year integer,\n"+
+        "theme_id integer REFERENCES theme(id),\n"+
+        "num_parts integer \n"+ 
+        ");\n";
+        return createSet;
+    }
+    /**
+     * Returns the sql query to create parts 
+     */
+    private static String createParts(){
+        String createPart = "CREATE TABLE parts(\n"+
+        "part_num varchar(20) PRIMARY KEY,\n"+
+        "name varchar(300),\n"+
+        "part_cat_id integer REFERENCES part_categories(id),\n"+
+        "part_material varchar(400) \n"+
+        ");\n";
+        return createPart;
+    }
+    /**
+     * Returns the sql query to create a part category 
+     */
+    private static String createPartCategories(){
+        String createPartCategory = "CREATE TABLE part_categories(\n"+
+        "id integer PRIMARY KEY,\n"+
+        "name varchar(100) \n"+
+        ");\n";
+        return createPartCategory;
+    }
+
+    /**
+     * Returns the sql query to create relation between part and itself
+     */
+    private static String createPartRelationships(){
+        String createPartRelationship = "CREATE TABLE part_relationships(\n"+
+        "part_rel_id integer PRIMARY KEY IDENTITY(1,1),\n"+
+        "rel_type varchar(1), \n"+
+        "child_part_num varchar(20) REFERENCES parts(part_num), \n"+
+        "parent_part_num varchar(20) REFERENCES parts(part_num) \n"+
+        ");\n";
+        return createPartRelationship;
+    }
+    /**
+     * Returns the sql query to create a mini fig 
+     */
+    private static String createMiniFigs(){
+        String createSet = "CREATE TABLE miniFig(\n"+
+        "fig_num varchar(10) PRIMARY KEY,\n"+
+        "name varchar(200), \n"+
+        "num_parts integer \n"+ 
+        ");\n";
+        return createSet;
+    }
+    /**
+     * Returns the sql query to create a color 
+     */
+    private static String createColors(){
+        String createColour = "CREATE TABLE color(\n"+
+        "id integer PRIMARY KEY,\n"+
+        "name varchar(100),\n"+
+        "rgb varchar(10),\n"+
+        "num_parts integer ,\n"+
+        "num_sets integer,\n"+
+        "is_trans bit,\n"+
+        "y1 varchar(100),\n"+
+        "y2 varchar(100) \n"+
+        ");\n";
+        return createColour;
+    }
+    /**
+     * Returns the sql query to create an inventory 
+     */
+    private static String createInventories(){
+        String createInventory = "CREATE TABLE inventory(\n"+
+        "id integer PRIMARY KEY,\n"+
+        "version integer,\n"+
+        "set_num varchar(100) REFERENCES sets(set_num) \n"+
+        ");\n";
+        return createInventory;
+    }
+    /**
+     * Returns the sql query to create a inventory of mini fig in a set 
+     */
+    private static String createInventoryMinifigs(){
+   
+        String createInventoryMini = "CREATE TABLE inventory_minifig(\n"+
+        "inventory_minifig_id integer PRIMARY KEY,\n"+
+        "inventory_id integer REFERENCES inventory(id),\n"+
+        "fig_num varchar(10)  REFERENCES miniFig(fig_num), \n"+
+        "quantity integer \n"+
+        ");\n";
+        return createInventoryMini;
+    }
+    /**
+     * Returns the sql query to create a inventory for part 
+     */
+    private static String createInventoryParts(){
+        String createInventoryPart = "CREATE TABLE inventory_parts(\n"+
+        "inventory_part_id integer PRIMARY KEY,\n"+
+        "inventory_id integer REFERENCES inventory(id),\n"+
+        "part_num varchar(20) REFERENCES parts(part_num), \n"+
+        "color_id integer REFERENCES color(id), \n"+
+        "quantity integer,"+
+        "is_spare bit  \n"+
+        ");\n";
+        return createInventoryPart;
+    }
+    /**
+     * Returns the sql query to create a inventory for set 
+     */
+    private static String createInventorySets(){
+        
+        String createInventorySet = "CREATE TABLE inventory_sets(\n"+
+        "inventory_set_id integer PRIMARY KEY IDENTITY(1,1),\n"+
+        "inventory_id integer REFERENCES inventory(id),\n"+
+        "set_num varchar(100) REFERENCES sets(set_num),\n"+
+        "quantity integer"+
+        ");\n";
+        return createInventorySet;
+    }
+
+    /**
+     * Returns the sql query to create an element 
+     */
+    private static String createElements(){
+        String createElement = "CREATE TABLE element(\n"+
+        "element_id integer PRIMARY KEY,\n"+
+        "part_num varchar(20) REFERENCES parts(part_num) ,\n"+
+        "color_id integer REFERENCES color(id) ,\n"+
+        "design_id integer \n"+
+        ");\n";
+        return createElement;
+    }
+
+    /**
+     * Makes a sql file containing the tables 
+     */
+    public static void createTables(FileWriter fr,String filename) throws IOException{
+            String toConcatenate = "\n"+ createThemes()+ "\n"+ createSets()+"\n"+createPartCategories()+"\n"+createColors()+"\n"+createParts()+"\n"+ createMiniFigs()
+            + "\n"+createElements()+"\n"+"\n"+createInventories()+"\n"+ createPartRelationships()+"\n"+ createInventoryParts()
+            + "\n"+ createInventorySets()+"\n"+ createInventoryMinifigs()+"\n";
+        try {
+            fr.write(toConcatenate);
+        } catch (IOException e) {
+            throw new IOException("Error writing to Create.sql: " + e.getMessage() + "].");
+        }
+    } 
+
+    /**
+     * Writes all the SQL inserts for the different tables
+     */
+    public static void populateTables(FileWriter fw,String OUTPUT) throws IOException{
+        try{
+            //insertThemes(fw,OUTPUT);
+            //insertSets(fw,OUTPUT);
+            //insertMinifig(fw, OUTPUT);
+            //insertParts(fw, OUTPUT);
+            //insertPartCat(fw,OUTPUT);
+            insertPartRel(fw,OUTPUT);
+        }catch(IOException e){
+            
+            throw new IOException("Error writing to Create.sql: " + e.getMessage() + "].");
+        }
+    }
+
+    /**
+     * Takes a filewriter and the file ouput name
+     *  Writes all the SQL inserts for theme into the Output name
+     */
+    public static void insertThemes(FileWriter fw, String OUTPUT)throws IOException{
+        String tableFile="themes.csv";
+        try{
+            BufferedReader br = new BufferedReader(new FileReader(tableFile));
+            fw.write("\n-- Theme inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if( !line.isBlank()){
+                    String cols[]= line.split(",",-1);
+
+                    int id = Integer.parseInt(cols[0].trim());
+                    String name = cols[1].trim().replace("'", "''");
+                    String parent ="";
+                    if(cols.length>2){
+                        parent = cols[2].trim();
+                    }
+                    String parentSql;
+                    if(parent.isBlank()){
+                        parentSql="NULL";
+                    }else{
+                        int parentId = (int) Double.parseDouble(parent);
+                        parentSql = Integer.toString(parentId);
+            
+                    }
+
+                    fw.write(
+                        "INSERT INTO theme (id, name, parent_id) VALUES (" +
+                        id + ", '" + name + "', " + parentSql + ");\n"
+                    );
+
+                }
+            }
+        }
+        catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+    /**
+     * Takes a filewriter and the file ouput name
+     *  Writes all the SQL inserts for sets into the Output name
+     */
+    public static void insertSets(FileWriter fw, String OUTPUT)throws IOException{
+        String tableFile="sets.csv";
+        long count=1;
+
+        try{
+            BufferedReader br = new BufferedReader(new FileReader(tableFile));
+            fw.write("\n-- set inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if( !line.isBlank()){
+                    String cols[]= line.split(",",-1);
+
+                    String setNum = cols[0].trim().replace("'", "''");
+                    String name = cols[1].trim().replace("'", "''");
+                    int year = Integer.parseInt(cols[2].trim());
+                    int themeId = Integer.parseInt(cols[3].trim());
+                    int numParts = Integer.parseInt(cols[4].trim());
+                   count++;
+                 System.out.println("NO ERROR AT "+ (count+1));
+
+                    fw.write(
+                        "INSERT INTO sets (set_num, name,year,theme_id,num_parts) VALUES (" +
+                        "'"+setNum + "', '" + name + "', "+ year + ", "  + themeId + "', "+ numParts + ");\n"
+                    );
+
+                }
+            }
+        }catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+    /**
+     * Takes a filewriter and the file ouput name
+     *  Writes all the SQL inserts for minifig into the Output name
+     */
+    public static void insertMinifig(FileWriter fw, String OUTPUT)throws IOException{
+        String tableFile="minifigs.csv";
+        
+        long count=1;
+        try{
+            BufferedReader br = new BufferedReader(new FileReader(tableFile));
+            fw.write("\n-- minifig inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if( !line.isBlank()){
+                    String cols[]= line.split(",",-1);
+
+                    String figNum = cols[0].trim().replace("'", "''");
+                    String name = cols[1].trim().replace("'", "''");
+                    int numParts = Integer.parseInt(cols[2].trim());
+                   count++;
+                 System.out.println("NO ERROR AT "+ (count));
+
+                    fw.write(
+                        "INSERT INTO miniFig (fig_num, name,num_parts) VALUES (" +"'"+
+                        figNum + "', '" + name + "', " + numParts + ");\n"
+                    );
+                }
+            }
+        }catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+    /**
+     * Takes a filewriter and the file ouput name
+     *  Writes all the SQL inserts for parts into the Output name
+     */
+    public static void insertParts(FileWriter fw, String OUTPUT)throws IOException{
+        String tableFile="parts.csv";
+        long count=1;
+        try{
+            BufferedReader br = new BufferedReader(new FileReader(tableFile));
+            fw.write("\n-- parts inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if( !line.isBlank()){
+                    String cols[]= line.split(",",-1);
+
+                    String partNum = cols[0].trim().replace("'", "''");
+                    String name = cols[1].trim().replace("'", "''");
+                    int partCatId = Integer.parseInt(cols[2].trim());
+                    String partMaterial = cols[3].trim().replace("'", "''");
+                    String materialSQL= null;
+                    if(!partMaterial.isEmpty()){
+                        fw.write(
+                            "INSERT INTO parts (part_num, name,part_cat_id, part_material) VALUES (" +"'"+
+                            partNum + "', '" + name + "', " + partCatId + ", '" + partMaterial + "');\n"
+                        );
+                    }else{
+                        fw.write(
+                            "INSERT INTO parts (part_num, name,part_cat_id, part_material) VALUES (" +"'"+
+                            partNum + "', '" + name + "', " + partCatId + ", " + materialSQL + ");\n"
+                        );
+                    }
+                    
+                   count++;
+                 System.out.println("No ERROR AT "+ (count+1));
+                    
+                }
+            }
+        }
+        catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+    /**
+     * Takes a filewriter and the file ouput name
+     *  Writes all the SQL inserts for part relationship into the Output name
+     */
+    public static void insertPartRel(FileWriter fw, String OUTPUT)throws IOException{
+        String tableFile="part_relationships.csv";
+        long count=1;
+        try{
+            BufferedReader br = new BufferedReader(new FileReader(tableFile));
+            fw.write("\n-- part relationship inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if( !line.isBlank()){
+                    String cols[]= line.split(",",-1);
+
+                    String relType = cols[0].trim().replace("'", "''");
+                    String childPartNum = cols[1].trim().replace("'", "''");
+                    String parentPartNum = cols[2].trim().replace("'", "''");
+                    
+                count++;
+                System.out.println("No ERROR AT "+ (count+1));
+                    fw.write(
+                        "INSERT INTO part_relationships (rel_type,child_part_num, parent_part_num) VALUES (" +
+                        "'"+relType + "', '" + childPartNum + "', " + parentPartNum + ");\n"
+                    );
+                }
+            }
+        }
+        catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+    /**
+     * Takes a filewriter and the file ouput name
+     *  Writes all the SQL inserts for part categories into the Output name
+     */
+    public static void insertPartCat(FileWriter fw, String OUTPUT)throws IOException{
+        String tableFile="part_categories.csv";
+        long count=1;
+        try{
+            BufferedReader br = new BufferedReader(new FileReader(tableFile));
+            fw.write("\n-- part categories inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if( !line.isBlank()){
+                    String cols[]= line.split(",",-1);
+                    int Id = Integer.parseInt(cols[0].trim());
+                    String name = cols[1].trim().replace("'", "''");
+                   
+                    
+                count++;
+                System.out.println("No ERROR AT "+ (count));
+                    fw.write(
+                        "INSERT INTO part_categories (id,name) VALUES (" +
+                        Id + ", '" + name + "');\n"
+                    );
+                }
+            }
+        }
+        catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+}
