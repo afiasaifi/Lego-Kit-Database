@@ -3,13 +3,14 @@
 
 ## Data validation
 
-The cleaned CSV tables are in the `cleaned` folder. Run the checker to validate them:
+The cleaned CSV tables are in the `cleaned` folder. 
+The raw data files were cleaned using the python pandas scripts to remove empty spaces, references missing in parent table and replacing them with nulls, finding duplicate rows and keys. 
 
 ```
 python scripts/check.py
 ```
 
-The checker uses `cleaned` by default. To check a different folder, pass its path as an argument.
+
 
 Python and Pandas Installation steps:
 For Windows:
