@@ -1,19 +1,30 @@
 import pandas as pd, os, sys
 sys.stdout.reconfigure(encoding="utf-8")  
 
-RAW = "raw"    
+DATA_DIR = sys.argv[1] if len(sys.argv) > 1 else "cleaned"
 # files to run the check on, in the order they should be processed (parents before children)
 files = ["themes", "colors", "part_categories", "parts",
-         "sets", "inventories", "inventory_parts", "inventory_sets"]
+         "elements", "part_relationships", "sets", "inventories",
+         "minifigs", "inventory_parts", "inventory_sets",
+         "inventory_minifigs"]
 
-df = {f: pd.read_csv(f"{RAW}/{f}.csv", dtype=str, keep_default_na=False)
-      for f in files}   # read everything as text so nothing is silently altered
+df = {f: pd.read_csv(f"{DATA_DIR}/{f}.csv", dtype=str, keep_default_na=False)
+      for f in files}   # read everything as text 
 
 # primary keys per table
 pk = {"themes": ["id"], "colors": ["id"], "part_categories": ["id"],
       "parts": ["part_num"], "sets": ["set_num"], "inventories": ["id"],
       "inventory_parts": ["inventory_id", "part_num", "color_id", "is_spare"],
-      "inventory_sets": ["inventory_id", "set_num"]}
+      "inventory_sets": ["inventory_id", "set_num"],
+      "minifigs": ["fig_num"],
+      "inventory_minifigs": ["inventory_id", "fig_num"],
+      "elements": ["element_id"],
+      "part_relationships": ["rel_type", "child_part_num", "parent_part_num"]}
+
+# blank values in these columns represent valid NULLs rather than missing required data
+nullable = {"themes": {"parent_id"}, "colors": {"y1", "y2"},
+            "inventories": {"set_num"}, "inventory_parts": {"img_url"},
+            "elements": {"design_id"}}
 
 # foreign keys: (child_table, child_col, parent_table, parent_col)
 fks = [("sets", "theme_id", "themes", "id"),
@@ -24,7 +35,13 @@ fks = [("sets", "theme_id", "themes", "id"),
        ("inventory_parts", "part_num", "parts", "part_num"),
        ("inventory_parts", "color_id", "colors", "id"),
        ("inventory_sets", "inventory_id", "inventories", "id"),
-       ("inventory_sets", "set_num", "sets", "set_num")]
+       ("inventory_sets", "set_num", "sets", "set_num"),
+       ("inventory_minifigs", "inventory_id", "inventories", "id"),
+       ("inventory_minifigs", "fig_num", "minifigs", "fig_num"),
+       ("elements", "part_num", "parts", "part_num"),
+       ("elements", "color_id", "colors", "id"),
+       ("part_relationships", "child_part_num", "parts", "part_num"),
+       ("part_relationships", "parent_part_num", "parts", "part_num")]
 
 # group foreign keys by child table, so they print under the child's block
 fks_by_child = {}
@@ -52,7 +69,7 @@ for f in files:
     print(f"=== {f}.csv ===")
     print(f"  rows: {len(d):,} | columns: {list(d.columns)}")
 
-    mb = os.path.getsize(f"{RAW}/{f}.csv") / 1e6
+    mb = os.path.getsize(f"{DATA_DIR}/{f}.csv") / 1e6
     print(f"  file size: {mb:.2f} MB")
 
     # missing values (blank string counts as missing)
@@ -60,10 +77,13 @@ for f in files:
     blanks = blanks[blanks > 0]
     if len(blanks) > 0:
         for col, cnt in blanks.items():
-            print(f"  [ISSUE] missing values in '{col}': {cnt}")
-            rows = d[d[col] == ""]
-            show_examples(rows, pk[f], col, note="blank")
-        overall_needs_cleaning.append(f)
+            if col in nullable.get(f, set()):
+                print(f"  [OK] nullable values in '{col}': {cnt} (will become SQL NULL)")
+            else:
+                print(f"  [ISSUE] missing values in '{col}': {cnt}")
+                rows = d[d[col] == ""]
+                show_examples(rows, pk[f], col, note="blank")
+                overall_needs_cleaning.append(f)
     else:
         print("  [OK] no missing values")
 
@@ -141,7 +161,7 @@ ip["quantity"] = pd.to_numeric(ip["quantity"])
 inv = df["inventories"]
 latest = (inv.assign(version=pd.to_numeric(inv["version"]))
              .sort_values("version").groupby("set_num").tail(1))
-tot = ip[ip["is_spare"] == "f"].groupby("inventory_id")["quantity"].sum()
+tot = ip[ip["is_spare"].str.lower() == "false"].groupby("inventory_id")["quantity"].sum()
 chk = latest.assign(actual=latest["id"].map(tot)).merge(df["sets"], on="set_num")
 mismatch = (pd.to_numeric(chk["num_parts"]) != chk["actual"].fillna(0)).sum()
 print(f"  sets where num_parts != summed inventory: {mismatch} (not an error, just a mismatch)\n")
