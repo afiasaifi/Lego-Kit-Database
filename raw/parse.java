@@ -444,7 +444,90 @@ public class parse {
                     );
                 }
             }
+       /**
+     * Writes SQL inserts for inventory minifigs 
+     */
+    public static void insertInventoryMinifigs(FileWriter fw, String OUTPUT) throws IOException {
+        String tableFile = "cleaned\\inventory_minifigs.csv";
+        try (BufferedReader br = new BufferedReader(new FileReader(tableFile))) {
+            fw.write("\n-- inventory minifig inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (!line.isBlank()) {
+                    String[] cols = line.split(",", -1);
+                    String figNum = cols[1].trim().replace("'", "''");
+                    int inventoryId = Integer.parseInt(cols[0].trim());
+                    int quantity = Integer.parseInt(cols[2].trim());
+
+                    fw.write("INSERT INTO inventory_minifig (inventory_id, fig_num, quantity) VALUES (" +
+                            inventoryId + ", '" + figNum + "', " + quantity + ");\n");
+                }
+            }
+        } catch (IOException e) {
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
         }
+    }
+
+    /**
+     * Writes SQL inserts for inventory parts 
+     */
+    public static void insertInventoryParts(FileWriter fw, String OUTPUT) throws IOException {
+        String tableFile = "cleaned\\inventory_parts.csv";
+        try (BufferedReader br = new BufferedReader(new FileReader(tableFile))) {
+            fw.write("\n-- inventory part inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (!line.isBlank()) {
+                    String[] cols = line.split(",", -1);
+                    int inventoryId = Integer.parseInt(cols[0].trim());
+                    String partNum = cols[1].trim().replace("'", "''");
+                    int colorId = Integer.parseInt(cols[2].trim());
+                    int quantity = Integer.parseInt(cols[3].trim());
+                    String spareValue = cols[4].trim();
+                    if (!spareValue.equalsIgnoreCase("true") && !spareValue.equalsIgnoreCase("false")) {
+                        throw new IOException("Invalid is_spare value: " + spareValue);
+                    }
+                    int isSpare = Boolean.parseBoolean(spareValue) ? 1 : 0;
+
+                    fw.write("INSERT INTO inventory_parts " +
+                            "(inventory_id, part_num, color_id, quantity, is_spare) VALUES (" +
+                            inventoryId + ", '" + partNum + "', " + colorId + ", " + quantity + ", " +
+                            isSpare + ");\n");
+                }
+            }
+        } catch (IOException e) {
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+    /**
+     * Writes SQL inserts for inventory sets
+     */
+    public static void insertInventorySets(FileWriter fw, String OUTPUT) throws IOException {
+        String tableFile = "cleaned\\inventory_sets.csv";
+        try (BufferedReader br = new BufferedReader(new FileReader(tableFile))) {
+            fw.write("\n-- inventory set inserts\n");
+            br.readLine();
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (!line.isBlank()) {
+                    String[] cols = line.split(",", -1);
+                    int inventoryId = Integer.parseInt(cols[0].trim());
+                    String setNum = cols[1].trim().replace("'", "''");
+                    int quantity = Integer.parseInt(cols[2].trim());
+
+                    fw.write("INSERT INTO inventory_sets (inventory_id, set_num, quantity) VALUES (" +
+                            inventoryId + ", '" + setNum + "', " + quantity + ");\n");
+                }
+            }
+        } catch (IOException e) {
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+}
         catch(IOException e){
             throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
         }
