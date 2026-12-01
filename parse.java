@@ -121,33 +121,64 @@ public class parse {
         return createSet;
     }
 
+    // /**
+    //  * Returns the sql query to create a color
+    //  */
+    // private static String createColors() {
+    //     String createColour = "CREATE TABLE color(\n" +
+    //             "id integer PRIMARY KEY,\n" +
+    //             "name varchar(100),\n" +
+    //             "rgb varchar(10),\n" +
+    //             "num_parts integer ,\n" +
+    //             "num_sets integer,\n" +
+    //             "is_trans bit,\n" +
+    //             "y1 varchar(100),\n" +
+    //             "y2 varchar(100) \n" +
+    //             ");\n";
+    //     return createColour;
+    // }
+
     /**
-     * Returns the sql query to create a color
+     * Returns the sql query to create a Colors table.
      */
     private static String createColors() {
-        String createColour = "CREATE TABLE color(\n" +
-                "id integer PRIMARY KEY,\n" +
-                "name varchar(100),\n" +
-                "rgb varchar(10),\n" +
-                "num_parts integer ,\n" +
-                "num_sets integer,\n" +
-                "is_trans bit,\n" +
-                "y1 varchar(100),\n" +
-                "y2 varchar(100) \n" +
-                ");\n";
-        return createColour;
+        String createColors = "CREATE TABLE colors(\n"+
+                            "\tid integer PRIMARY KEY,\n"+
+                            "\tname varchar(100),\n"+
+                            "\trgb varchar(10),\n"+
+                            "\tis_trans bit,\n"+
+                            "\tnum_parts integer,\n"+
+                            "\tnum_sets integer,\n"+
+                            "\ty1 varchar(100),\n"+
+                            "\ty2 varchar(100) \n"+
+                            ");\n";
+
+        return createColors;
     }
 
     /**
-     * Returns the sql query to create an inventory
+     * Returns the sql query to create an Elements table.
+     */
+    private static String createElements() {
+        String createElement = "CREATE TABLE elements(\n" +
+                          "\telement_id integer PRIMARY KEY,\n"+
+                          "\tpart_num varchar(20) REFERENCES parts(part_num),\n"+
+                          "\tcolor_id integer REFERENCES color(id),\n"+
+                          "\tdesign_id varchar(100)\n"+
+                          ");\n";
+        return createElement;
+    }
+
+    /**
+     * Returns the sql query to create an Inventories table.
      */
     private static String createInventories() {
-        String createInventory = "CREATE TABLE inventory(\n" +
-                "id integer PRIMARY KEY,\n" +
-                "version integer,\n" +
-                "set_num varchar(100) REFERENCES sets(set_num) \n" +
-                ");\n";
-        return createInventory;
+        String createInventories = "CREATE TABLE inventories(\n"+
+                            "\tid integer PRIMARY KEY,\n"+
+                            "\tversion integer,\n"+
+                            "\tset_num varchar(100) REFERENCES sets(set_num) \n"+
+                            ");\n";
+        return createInventories;
     }
 
     /**
@@ -194,27 +225,16 @@ public class parse {
     }
 
     /**
-     * Returns the sql query to create an element
-     */
-    private static String createElements() {
-        String createElement = "CREATE TABLE element(\n" +
-                "element_id integer PRIMARY KEY,\n" +
-                "part_num varchar(20) REFERENCES parts(part_num) ,\n" +
-                "color_id integer REFERENCES color(id) ,\n" +
-                "design_id integer \n" +
-                ");\n";
-        return createElement;
-    }
-
-    /**
      * Makes a sql file containing the tables
      */
     public static void createTables(FileWriter fr, String filename) throws IOException {
-        String toConcatenate = "\n" + createThemes() + "\n" + createSets() + "\n" + createPartCategories() + "\n"
-                + createColors() + "\n" + createParts() + "\n" + createMiniFigs()
-                + "\n" + createElements() + "\n" + "\n" + createInventories() + "\n" + createPartRelationships() + "\n"
-                + createInventoryParts()
-                + "\n" + createInventorySets() + "\n" + createInventoryMinifigs() + "\n";
+        String toConcatenate = "\n" + createThemes() + "\n" + createSets() 
+                            + "\n" + createPartCategories() + "\n" + createColors() 
+                            + "\n" + createParts() + "\n" + createMiniFigs()
+                            + "\n" + createElements() + "\n" + createInventories() 
+                            + "\n" + createInventories() + "\n" + createPartRelationships() 
+                            + "\n" + createInventoryParts() + "\n" + createInventorySets() 
+                            + "\n" + createInventoryMinifigs() + "\n";
         try {
             fr.write(toConcatenate);
         } catch (IOException e) {
@@ -232,9 +252,14 @@ public class parse {
             // insertMinifig(fw, OUTPUT);
             // insertParts(fw, OUTPUT);
             // insertPartCat(fw,OUTPUT);
-            insertPartRel(fw, OUTPUT);
+            // insertPartRel(fw, OUTPUT);
+            // insertInventoryMinifigs(fw, OUTPUT);
+            insertInventoryParts(fw, OUTPUT);
+            // insertInventorySets(fw, OUTPUT);
+            // insertColors(fw, OUTPUT);
+            // insertElements(fw, OUTPUT);
+            // insertInventories(fw, OUTPUT);
         } catch (IOException e) {
-
             throw new IOException("Error writing to Create.sql: " + e.getMessage() + "].");
         }
     }
@@ -244,7 +269,7 @@ public class parse {
      * Writes all the SQL inserts for theme into the Output name
      */
     public static void insertThemes(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "themes.csv";
+        String tableFile = "./cleaned/themes.csv";
         try {
             BufferedReader br = new BufferedReader(new FileReader(tableFile));
             fw.write("\n-- Theme inserts\n");
@@ -285,7 +310,7 @@ public class parse {
      * Writes all the SQL inserts for sets into the Output name
      */
     public static void insertSets(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "sets.csv";
+        String tableFile = "./cleaned/sets.csv";
         long count = 1;
 
         try {
@@ -322,7 +347,7 @@ public class parse {
      * Writes all the SQL inserts for minifig into the Output name
      */
     public static void insertMinifig(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "minifigs.csv";
+        String tableFile = "./cleaned/minifigs.csv";
 
         long count = 1;
         try {
@@ -355,7 +380,7 @@ public class parse {
      * Writes all the SQL inserts for parts into the Output name
      */
     public static void insertParts(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "parts.csv";
+        String tableFile = "./cleaned/parts.csv";
         long count = 1;
         try {
             BufferedReader br = new BufferedReader(new FileReader(tableFile));
@@ -396,7 +421,7 @@ public class parse {
      * Writes all the SQL inserts for part relationship into the Output name
      */
     public static void insertPartRel(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "part_relationships.csv";
+        String tableFile = "./cleaned/part_relationships.csv";
         long count = 1;
         try {
             BufferedReader br = new BufferedReader(new FileReader(tableFile));
@@ -428,7 +453,7 @@ public class parse {
      * Writes all the SQL inserts for part categories into the Output name
      */
     public static void insertPartCat(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "part_categories.csv";
+        String tableFile = "./cleaned/part_categories.csv";
         long count = 1;
         try {
             BufferedReader br = new BufferedReader(new FileReader(tableFile));
@@ -457,7 +482,7 @@ public class parse {
      * Writes SQL inserts for inventory minifigs 
      */
     public static void insertInventoryMinifigs(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "cleaned\\inventory_minifigs.csv";
+        String tableFile = "./cleaned/inventory_minifigs.csv";
         try (BufferedReader br = new BufferedReader(new FileReader(tableFile))) {
             fw.write("\n-- inventory minifig inserts\n");
             br.readLine();
@@ -482,7 +507,7 @@ public class parse {
      * Writes SQL inserts for inventory parts 
      */
     public static void insertInventoryParts(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "cleaned\\inventory_parts.csv";
+        String tableFile = "./cleaned/inventory_parts.csv";
         try (BufferedReader br = new BufferedReader(new FileReader(tableFile))) {
             fw.write("\n-- inventory part inserts\n");
             br.readLine();
@@ -515,7 +540,7 @@ public class parse {
      * Writes SQL inserts for inventory sets
      */
     public static void insertInventorySets(FileWriter fw, String OUTPUT) throws IOException {
-        String tableFile = "cleaned\\inventory_sets.csv";
+        String tableFile = "./cleaned/inventory_sets.csv";
         try (BufferedReader br = new BufferedReader(new FileReader(tableFile))) {
             fw.write("\n-- inventory set inserts\n");
             br.readLine();
@@ -535,5 +560,131 @@ public class parse {
             throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
         }
     }
+
+    /**
+     * Writes SQL inserts for colors.
+     */
+    public static void insertColors(FileWriter fw, String OUTPUT) throws IOException {
+        String tableFile = "./cleaned/colors.csv";
+        // long count = 1;
+
+        try{
+        fw.write("\n--color inserts\n");
+
+        BufferedReader br = new BufferedReader(new FileReader(tableFile));
+        br.readLine();
+
+        String line;
+        while ((line = br.readLine()) != null) {
+            
+            if( !line.isBlank()){
+                String cols[]= line.split(",",-1);
+
+                int id = Integer.parseInt(cols[0].trim());
+                String name = cols[1].trim();
+                String rgb = cols[2].trim();
+                String is_trans = cols[3].trim();
+                int num_parts = Integer.parseInt(cols[4].trim());
+                int num_sets = Integer.parseInt(cols[5].trim());
+                String y1 = cols[6].trim();
+                String y2 = cols[7].trim();
+
+                // System.out.println("NO ERROR AT "+ (++count));
+
+                fw.write(
+                    "INSERT INTO colors (id, name, rgb, is_trans, num_parts, num_sets, y1, y2) VALUES (" +
+                    id + ", '" + name + "', '" + rgb + "', "+ is_trans + ", " + num_parts + ", " + num_sets + ", '" + y1 + "', '" + y2 + "');\n"
+                );
+            }
+        }
+        br.close();
+        } catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    } 
+
+    /**
+     * Writes SQL inserts for elements.
+     */
+    public static void insertElements(FileWriter fw, String OUTPUT) throws IOException{
+        String tableFile = "./cleaned/elements.csv";
+        // long count = 1;
+
+        try{
+            BufferedReader br = new BufferedReader(new FileReader(tableFile));
+            fw.write("\n--Element inserts\n");
+            br.readLine();
+
+            String line;
+            while ((line = br.readLine()) != null) {
+            if( !line.isBlank()){
+                String cols[]= line.split(",",-1);
+
+                int element_id = Integer.parseInt(cols[0].trim());
+                String part_num = cols[1].trim();
+                int color_id = Integer.parseInt(cols[2].trim());
+
+                String design_id = cols[3].trim();
+                if (design_id.isEmpty()) {
+                design_id = "null";
+                }
+
+                // System.out.println("NO ERROR AT "+ (++count));
+
+                fw.write(
+                    "INSERT INTO elements (element_id, part_num, color_id, design_id) VALUES (" +
+                    element_id + ", '" + part_num + "', " + color_id + ", "+ design_id + ");\n"
+                );
+            }
+            }
+            br.close();
+        }
+        catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+    /**
+     * Writes SQL inserts for inventories.
+     */
+    public static void insertInventories(FileWriter fw, String OUTPUT) throws IOException{
+        String tableFile = "./cleaned/inventories.csv";
+        // long count = 1;
+
+        try{
+
+        BufferedReader br = new BufferedReader(new FileReader(tableFile));
+        fw.write("\n--inserts inventories\n");
+        br.readLine();
+
+        String line;
+        while ((line = br.readLine()) != null) {
+            
+            if( !line.isBlank()){
+            String cols[]= line.split(",",-1);
+
+            int id = Integer.parseInt(cols[0].trim());
+            int version = Integer.parseInt(cols[1].trim());
+            String set_num = cols[2].trim();
+            if (set_num.isEmpty()) {
+                set_num = "null";
+            }
+
+            // System.out.println("NO ERROR AT "+ (++count));
+
+            fw.write(
+                "INSERT INTO inventories (id,version,set_num) VALUES (" +
+                id + ", " + version + ", '" + set_num + "');\n"
+            );
+            }
+        }
+        br.close();
+        }
+        catch(IOException e){
+            throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
+        }
+    }
+
+
 
 }
