@@ -9,10 +9,40 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.BufferedReader;
+import java.util.ArrayList;
 import java.util.Scanner;
 import java.sql.Types;
 
 public class parse {
+    private static String[] parseCsvLine(String line) throws IOException {
+        ArrayList<String> fields = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean inQuotes = false;
+
+        for (int i = 0; i < line.length(); i++) {
+            char current = line.charAt(i);
+            if (current == '"') {
+                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    field.append('"');
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (current == ',' && !inQuotes) {
+                fields.add(field.toString());
+                field.setLength(0);
+            } else {
+                field.append(current);
+            }
+        }
+
+        if (inQuotes) {
+            throw new IOException("Malformed CSV row: unmatched quote.");
+        }
+        fields.add(field.toString());
+        return fields.toArray(new String[0]);
+    }
+
     // try{
     // static String url =
     // "jdbc:sqlserver://uranium.cs.umanitoba.ca:1433;databaseName=YOUR_DB_NAME;encrypt=true;trustServerCertificate=true;";
@@ -27,7 +57,7 @@ public class parse {
         String OUTPUT = "Create.sql";
 
         // MyDatabase db = new MyDatabase();
-        try (FileWriter fw = new FileWriter(OUTPUT, true)) {
+        try (FileWriter fw = new FileWriter(OUTPUT, false)) {
             createTables(fw, OUTPUT);
             populateTables(fw, OUTPUT);
             fw.close();
@@ -163,7 +193,7 @@ public class parse {
         String createElement = "CREATE TABLE elements(\n" +
                           "\telement_id integer PRIMARY KEY,\n"+
                           "\tpart_num varchar(20) REFERENCES parts(part_num),\n"+
-                          "\tcolor_id integer REFERENCES color(id),\n"+
+                          "\tcolor_id integer REFERENCES colors(id),\n"+
                           "\tdesign_id varchar(100)\n"+
                           ");\n";
         return createElement;
@@ -188,7 +218,7 @@ public class parse {
 
         String createInventoryMini = "CREATE TABLE inventory_minifig(\n" +
                 "inventory_minifig_id integer PRIMARY KEY IDENTITY(1,1),\n" +
-                "inventory_id integer REFERENCES inventory(id),\n" +
+                "inventory_id integer REFERENCES inventories(id),\n" +
                 "fig_num varchar(10)  REFERENCES miniFig(fig_num), \n" +
                 "quantity integer \n" +
                 ");\n";
@@ -201,9 +231,9 @@ public class parse {
     private static String createInventoryParts() {
         String createInventoryPart = "CREATE TABLE inventory_parts(\n" +
                 "inventory_part_id integer PRIMARY KEY IDENTITY(1,1),\n" +
-                "inventory_id integer REFERENCES inventory(id),\n" +
+                "inventory_id integer REFERENCES inventories(id),\n" +
                 "part_num varchar(20) REFERENCES parts(part_num), \n" +
-                "color_id integer REFERENCES color(id), \n" +
+                "color_id integer REFERENCES colors(id), \n" +
                 "quantity integer," +
                 "is_spare bit  \n" +
                 ");\n";
@@ -217,7 +247,7 @@ public class parse {
 
         String createInventorySet = "CREATE TABLE inventory_sets(\n" +
                 "inventory_set_id integer PRIMARY KEY IDENTITY(1,1),\n" +
-                "inventory_id integer REFERENCES inventory(id),\n" +
+                "inventory_id integer REFERENCES inventories(id),\n" +
                 "set_num varchar(100) REFERENCES sets(set_num),\n" +
                 "quantity integer" +
                 ");\n";
@@ -228,12 +258,12 @@ public class parse {
      * Makes a sql file containing the tables
      */
     public static void createTables(FileWriter fr, String filename) throws IOException {
-        String toConcatenate = "\n" + createThemes() + "\n" + createSets() 
-                            + "\n" + createPartCategories() + "\n" + createColors() 
+        String toConcatenate = "\n" + createThemes() + "\n" + createSets()
+                            + "\n" + createPartCategories() + "\n" + createColors()
                             + "\n" + createParts() + "\n" + createMiniFigs()
-                            + "\n" + createElements() + "\n" + createInventories() 
-                            + "\n" + createInventories() + "\n" + createPartRelationships() 
-                            + "\n" + createInventoryParts() + "\n" + createInventorySets() 
+                            + "\n" + createElements() + "\n" + createInventories()
+                            + "\n" + createPartRelationships()
+                            + "\n" + createInventoryParts() + "\n" + createInventorySets()
                             + "\n" + createInventoryMinifigs() + "\n";
         try {
             fr.write(toConcatenate);
@@ -247,18 +277,18 @@ public class parse {
      */
     public static void populateTables(FileWriter fw, String OUTPUT) throws IOException {
         try {
-            // insertThemes(fw,OUTPUT);
-            // insertSets(fw,OUTPUT);
-            // insertMinifig(fw, OUTPUT);
-            // insertParts(fw, OUTPUT);
-            // insertPartCat(fw,OUTPUT);
-            // insertPartRel(fw, OUTPUT);
-            // insertInventoryMinifigs(fw, OUTPUT);
+            insertThemes(fw, OUTPUT);
+            insertSets(fw, OUTPUT);
+            insertPartCat(fw, OUTPUT);
+            insertColors(fw, OUTPUT);
+            insertParts(fw, OUTPUT);
+            insertMinifig(fw, OUTPUT);
+            insertElements(fw, OUTPUT);
+            insertInventories(fw, OUTPUT);
+            insertPartRel(fw, OUTPUT);
+            insertInventoryMinifigs(fw, OUTPUT);
+            insertInventorySets(fw, OUTPUT);
             insertInventoryParts(fw, OUTPUT);
-            // insertInventorySets(fw, OUTPUT);
-            // insertColors(fw, OUTPUT);
-            // insertElements(fw, OUTPUT);
-            // insertInventories(fw, OUTPUT);
         } catch (IOException e) {
             throw new IOException("Error writing to Create.sql: " + e.getMessage() + "].");
         }
@@ -277,7 +307,7 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String cols[] = line.split(",", -1);
+                    String cols[] = parseCsvLine(line);
 
                     int id = Integer.parseInt(cols[0].trim());
                     String name = cols[1].trim().replace("'", "''");
@@ -320,7 +350,7 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String cols[] = line.split(",", -1);
+                    String cols[] = parseCsvLine(line);
 
                     String setNum = cols[0].trim().replace("'", "''");
                     String name = cols[1].trim().replace("'", "''");
@@ -328,11 +358,10 @@ public class parse {
                     int themeId = Integer.parseInt(cols[3].trim());
                     int numParts = Integer.parseInt(cols[4].trim());
                     count++;
-                    System.out.println("NO ERROR AT " + (count + 1));
 
                     fw.write(
                             "INSERT INTO sets (set_num, name,year,theme_id,num_parts) VALUES (" +
-                                    "'" + setNum + "', '" + name + "', " + year + ", " + themeId + "', " + numParts
+                                    "'" + setNum + "', '" + name + "', " + year + ", " + themeId + ", " + numParts
                                     + ");\n");
 
                 }
@@ -357,13 +386,12 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String cols[] = line.split(",", -1);
+                    String cols[] = parseCsvLine(line);
 
                     String figNum = cols[0].trim().replace("'", "''");
                     String name = cols[1].trim().replace("'", "''");
                     int numParts = Integer.parseInt(cols[2].trim());
                     count++;
-                    System.out.println("NO ERROR AT " + (count));
 
                     fw.write(
                             "INSERT INTO miniFig (fig_num, name,num_parts) VALUES (" + "'" +
@@ -389,7 +417,7 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String cols[] = line.split(",", -1);
+                    String cols[] = parseCsvLine(line);
 
                     String partNum = cols[0].trim().replace("'", "''");
                     String name = cols[1].trim().replace("'", "''");
@@ -407,7 +435,6 @@ public class parse {
                     }
 
                     count++;
-                    System.out.println("No ERROR AT " + (count + 1));
 
                 }
             }
@@ -430,17 +457,17 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String cols[] = line.split(",", -1);
+                    String cols[] = parseCsvLine(line);
 
                     String relType = cols[0].trim().replace("'", "''");
                     String childPartNum = cols[1].trim().replace("'", "''");
                     String parentPartNum = cols[2].trim().replace("'", "''");
 
                     count++;
-                    System.out.println("No ERROR AT " + (count + 1));
+                   
                     fw.write(
                             "INSERT INTO part_relationships (rel_type,child_part_num, parent_part_num) VALUES (" +
-                                    "'" + relType + "', '" + childPartNum + "', " + parentPartNum + ");\n");
+                                    "'" + relType + "', '" + childPartNum + "', '" + parentPartNum + "');\n");
                 }
             }
         } catch (IOException e) {
@@ -462,12 +489,12 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String cols[] = line.split(",", -1);
+                    String cols[] = parseCsvLine(line);
                     int Id = Integer.parseInt(cols[0].trim());
                     String name = cols[1].trim().replace("'", "''");
 
                     count++;
-                    System.out.println("No ERROR AT " + (count));
+                   
                     fw.write(
                             "INSERT INTO part_categories (id,name) VALUES (" +
                                     Id + ", '" + name + "');\n");
@@ -489,7 +516,7 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String[] cols = line.split(",", -1);
+                    String[] cols = parseCsvLine(line);
                     String figNum = cols[1].trim().replace("'", "''");
                     int inventoryId = Integer.parseInt(cols[0].trim());
                     int quantity = Integer.parseInt(cols[2].trim());
@@ -514,7 +541,7 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String[] cols = line.split(",", -1);
+                    String[] cols = parseCsvLine(line);
                     int inventoryId = Integer.parseInt(cols[0].trim());
                     String partNum = cols[1].trim().replace("'", "''");
                     int colorId = Integer.parseInt(cols[2].trim());
@@ -547,7 +574,7 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
                 if (!line.isBlank()) {
-                    String[] cols = line.split(",", -1);
+                    String[] cols = parseCsvLine(line);
                     int inventoryId = Integer.parseInt(cols[0].trim());
                     String setNum = cols[1].trim().replace("'", "''");
                     int quantity = Integer.parseInt(cols[2].trim());
@@ -576,20 +603,18 @@ public class parse {
 
         String line;
         while ((line = br.readLine()) != null) {
-            
+
             if( !line.isBlank()){
-                String cols[]= line.split(",",-1);
+                String cols[] = parseCsvLine(line);
 
                 int id = Integer.parseInt(cols[0].trim());
-                String name = cols[1].trim();
-                String rgb = cols[2].trim();
-                String is_trans = cols[3].trim();
+                String name = cols[1].trim().replace("'", "''");
+                String rgb = cols[2].trim().replace("'", "''");
+                int is_trans = Boolean.parseBoolean(cols[3].trim()) ? 1 : 0;
                 int num_parts = Integer.parseInt(cols[4].trim());
                 int num_sets = Integer.parseInt(cols[5].trim());
-                String y1 = cols[6].trim();
-                String y2 = cols[7].trim();
-
-                // System.out.println("NO ERROR AT "+ (++count));
+                String y1 = cols[6].trim().replace("'", "''");
+                String y2 = cols[7].trim().replace("'", "''");
 
                 fw.write(
                     "INSERT INTO colors (id, name, rgb, is_trans, num_parts, num_sets, y1, y2) VALUES (" +
@@ -601,7 +626,7 @@ public class parse {
         } catch(IOException e){
             throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
         }
-    } 
+    }
 
     /**
      * Writes SQL inserts for elements.
@@ -618,22 +643,19 @@ public class parse {
             String line;
             while ((line = br.readLine()) != null) {
             if( !line.isBlank()){
-                String cols[]= line.split(",",-1);
+                String cols[] = parseCsvLine(line);
 
                 int element_id = Integer.parseInt(cols[0].trim());
                 String part_num = cols[1].trim();
                 int color_id = Integer.parseInt(cols[2].trim());
 
-                String design_id = cols[3].trim();
-                if (design_id.isEmpty()) {
-                design_id = "null";
-                }
+                String designId = cols[3].trim().replace("'", "''");
+                String designIdSql = designId.isEmpty() ? "NULL" : "'" + designId + "'";
 
-                // System.out.println("NO ERROR AT "+ (++count));
 
                 fw.write(
                     "INSERT INTO elements (element_id, part_num, color_id, design_id) VALUES (" +
-                    element_id + ", '" + part_num + "', " + color_id + ", "+ design_id + ");\n"
+                    element_id + ", '" + part_num + "', " + color_id + ", " + designIdSql + ");\n"
                 );
             }
             }
@@ -659,22 +681,19 @@ public class parse {
 
         String line;
         while ((line = br.readLine()) != null) {
-            
+
             if( !line.isBlank()){
-            String cols[]= line.split(",",-1);
+            String cols[] = parseCsvLine(line);
 
             int id = Integer.parseInt(cols[0].trim());
             int version = Integer.parseInt(cols[1].trim());
-            String set_num = cols[2].trim();
-            if (set_num.isEmpty()) {
-                set_num = "null";
-            }
+            String setNum = cols[2].trim().replace("'", "''");
+            String setNumSql = setNum.isEmpty() ? "NULL" : "'" + setNum + "'";
 
-            // System.out.println("NO ERROR AT "+ (++count));
-
+        
             fw.write(
                 "INSERT INTO inventories (id,version,set_num) VALUES (" +
-                id + ", " + version + ", '" + set_num + "');\n"
+                id + ", " + version + ", " + setNumSql + ");\n"
             );
             }
         }
@@ -684,7 +703,4 @@ public class parse {
             throw new IOException("Error reading or writing file: [" + e.getMessage() + ".");
         }
     }
-
-
-
 }
