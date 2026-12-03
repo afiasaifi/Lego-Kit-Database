@@ -311,6 +311,136 @@ public class LEGOQueries {
         }
     }
 
+    /**
+     * Query 8: Sets that include a minifig whose name matches the input,
+     * with the set's year and theme.
+     */
+    public void setsWithMinifig(String minifigName) {
+        try {
+            String sql = """
+                            SELECT DISTINCT
+                                miniFig.fig_num,
+                                miniFig.name AS figName,
+                                sets.set_num,
+                                sets.name AS setName,
+                                sets.year,
+                                theme.name AS themeName
+                            FROM miniFig
+                            JOIN inventory_minifig
+                                ON inventory_minifig.fig_num = miniFig.fig_num
+                            JOIN inventories
+                                ON inventories.id = inventory_minifig.inventory_id
+                            JOIN sets
+                                ON sets.set_num = inventories.set_num
+                            LEFT JOIN theme
+                                ON theme.id = sets.theme_id
+                            WHERE miniFig.name LIKE ?
+                            ORDER BY sets.year, sets.set_num;
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setString(1, "%" + minifigName + "%");
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Sets that include a minifig matching '" + minifigName + "'");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("figName") + " (" + resultSet.getString("fig_num") + ") - "
+                                + resultSet.getString("setName") + " (" + resultSet.getString("set_num") + "), "
+                                + resultSet.getInt("year") + ", "
+                                + resultSet.getString("themeName"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    /**
+     * Query 9: Themes whose average set size (in parts) is larger than the
+     * average size of all sets.
+     */
+    public void themesAboveAverageSetSize() {
+        try {
+            String sql = """
+                            WITH themeAverages AS (
+                                SELECT
+                                    theme.id,
+                                    theme.name AS themeName,
+                                    COUNT(sets.set_num) AS setCount,
+                                    AVG(CAST(sets.num_parts AS FLOAT)) AS avgParts
+                                FROM theme
+                                JOIN sets
+                                    ON sets.theme_id = theme.id
+                                GROUP BY theme.id, theme.name
+                            )
+                            SELECT themeName, setCount, avgParts
+                            FROM themeAverages
+                            WHERE avgParts > (
+                                SELECT AVG(CAST(num_parts AS FLOAT))
+                                FROM sets
+                            )
+                            ORDER BY avgParts DESC;
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Themes with a larger average set size than the overall average");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("themeName") + " - "
+                                + resultSet.getInt("setCount") + " sets, "
+                                + String.format("%.1f", resultSet.getDouble("avgParts")) + " parts on average");
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    /**
+     * Query 10: Top n parts that appear in the most different sets
+     * (spare parts are not counted).
+     */
+    public void mostCommonParts(int limit) {
+        try {
+            String sql = """
+                            SELECT TOP (?)
+                                parts.part_num,
+                                parts.name AS partName,
+                                part_categories.name AS categoryName,
+                                COUNT(DISTINCT inventories.set_num) AS setCount
+                            FROM parts
+                            JOIN inventory_parts
+                                ON inventory_parts.part_num = parts.part_num
+                            JOIN inventories
+                                ON inventories.id = inventory_parts.inventory_id
+                            LEFT JOIN part_categories
+                                ON part_categories.id = parts.part_cat_id
+                            WHERE inventory_parts.is_spare = 0
+                            GROUP BY parts.part_num, parts.name, part_categories.name
+                            ORDER BY setCount DESC;
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setInt(1, limit);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Top " + limit + " parts used in the most sets");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("part_num") + " "
+                                + resultSet.getString("partName") + " ("
+                                + resultSet.getString("categoryName") + ") - "
+                                + resultSet.getInt("setCount") + " sets");
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
     // ---------------------Queries for Lookup Tables----------------------------------
 
     /**
