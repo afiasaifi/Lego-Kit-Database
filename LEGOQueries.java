@@ -264,7 +264,7 @@ public class LEGOQueries {
             statement.setInt(1, year);
             ResultSet resultSet = statement.executeQuery();
 
-            System.out.println("");
+            System.out.println("Minifigs included in sets after " + year);
             while (resultSet.next()) {
                 System.out.println(resultSet.getString("fig_num") + " "
                                 + resultSet.getString("name"));
@@ -299,7 +299,7 @@ public class LEGOQueries {
             statement.setInt(1, limit);
             ResultSet resultSet = statement.executeQuery();
 
-            System.out.println("");
+            System.out.println("Standalone themes");
             while (resultSet.next()) {
                 System.out.println(resultSet.getString("id") + " "
                                 + resultSet.getString("name"));
