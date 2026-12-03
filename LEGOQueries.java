@@ -196,10 +196,8 @@ public class LEGOQueries {
                                 + resultSet.getString("setName") + " " 
                                 + resultSet.getInt("maxInventoryCount"));
             }
-
             resultSet.close();
             statement.close();
-
         } catch (SQLException e) {
             e.printStackTrace(System.out);
         }
@@ -235,7 +233,8 @@ public class LEGOQueries {
                                 + resultSet.getInt("parent_id") + " "
                                 + resultSet.getInt("colorCount"));
             }
-
+            resultSet.close();
+            statement.close();
         } catch (SQLException e) {
             e.printStackTrace(System.out);
         }
@@ -269,7 +268,8 @@ public class LEGOQueries {
                 System.out.println(resultSet.getString("fig_num") + " "
                                 + resultSet.getString("name"));
             }
-
+            resultSet.close();
+            statement.close();
         } catch (SQLException e) {
             e.printStackTrace(System.out);
         }
@@ -304,9 +304,82 @@ public class LEGOQueries {
                 System.out.println(resultSet.getString("id") + " "
                                 + resultSet.getString("name"));
             }
-
+            resultSet.close();
+            statement.close();
         } catch (SQLException e) {
             e.printStackTrace(System.out);
         }
     }
+
+    // ---------------------Queries for Lookup Tables----------------------------------
+
+    /**
+     * View records of colors.
+     * @param limit 0 to select all records in colors, else specify the number of rows to select
+     */
+    public void viewColors(int limit) {
+        try {
+            String sql = "";
+
+            if (limit == 0) {
+                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets, y1, y2 FROM colors";
+            } else {
+                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets, y1, y2 FROM colors LIMIT ?";
+            }
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            if (limit != 0) {
+                statement.setInt(1, limit);
+            }
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("View colors");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getInt("id") + " "
+                                + resultSet.getString("name") + " "
+                                + resultSet.getString("rgb") + " "
+                                + resultSet.getBoolean("is_trans") + " "
+                                + resultSet.getInt("num_parts") + " "
+                                + resultSet.getInt("set_parts") + " "
+                                + resultSet.getString("y1") + " "
+                                + resultSet.getString("y2"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    /**
+     * View records of part categories.
+     * @param limit 0 to select all records in part categories, else specify the number of rows to select
+     */
+    public void viewCategories(int limit) {{
+        try {
+            String sql = "";
+
+            if (limit == 0) {
+                sql = "SELECT id, name FROM part_categories";
+            } else {
+                sql = "SELECT id, name FROM part_categories LIMIT ?";
+            }
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            if (limit != 0) {
+                statement.setInt(1, limit);
+            }
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("View colors");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getInt("id") + " "
+                                + resultSet.getString("name"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }}
 }
