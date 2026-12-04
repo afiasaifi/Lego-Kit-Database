@@ -570,6 +570,37 @@ public class LEGOQueries {
         }
     }
 
+       /*
+    * Inventories that contain an element which has no entries in the set inventory
+    */
+    public void getStandaloneInventoryWithoutElement(int n) {
+        try {
+            String sql = """
+                SELECT inventory.id  i from inventory 
+                JOIN inventory_parts ip on   inventory.inventory_id = inventory_parts.inventory_id
+                JOIN elements ON inventory_parts.part_num = element.part_num 
+                AND ip.colorid = element.colorid 
+                WHERE element.id = ? 
+                AND NOT EXISTS (
+                    SELECT inventory_set.inventory_id from inventory_set 
+                    WHERE inventory_set.inventory_id = inventory.inventory_id )
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setInt(1, n);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Inventories that contain an element of id: "+ n + " not in set inventry  ");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("i.id"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
     // ---------------------Queries for Lookup Tables----------------------------------
 
     /**
