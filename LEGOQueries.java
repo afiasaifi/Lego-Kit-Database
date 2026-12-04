@@ -311,6 +311,135 @@ public class LEGOQueries {
         }
     }
 
+    /*
+     * query: most popular themes by year
+     */
+    public void mostPopularThemesByYear() {
+        try {
+            String sql = """
+                SELECT t.name, s.year, COUNT(*) AS total_sets
+                FROM themes t
+                JOIN sets s ON t.id = s.theme_id
+                GROUP BY t.name, s.year
+                HAVING COUNT(*) = (
+                    SELECT MAX(theme_count)
+                    FROM (
+                        SELECT COUNT(*) AS theme_count
+                        FROM sets s2
+                        WHERE s2.year = s.year
+                        GROUP BY s2.theme_id
+                    ) AS yearly_counts
+                )
+                ORDER BY s.year ASC, total_sets DESC;
+                """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Most popular themes by year");
+
+            while (resultSet.next()) {
+                System.out.println(
+                        resultSet.getString("name") + " " +
+                                resultSet.getInt("year") + " " +
+                                resultSet.getInt("total_sets")
+                );
+            }
+
+            resultSet.close();
+            statement.close();
+
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    /*
+     * query: the most frequently used color for each theme
+     */
+    public void mostFrequentlyUsedColorByTheme() {
+        try {
+            String sql = """
+                SELECT
+                    t.name AS theme_name,
+                    c.name AS color_name,
+                    SUM(ip.quantity) AS total_quantity
+                FROM themes t
+                JOIN sets s ON t.id = s.theme_id
+                JOIN inventories i ON s.set_num = i.set_num
+                JOIN inventory_parts ip ON i.id = ip.inventory_id
+                JOIN colors c ON ip.color_id = c.id
+                GROUP BY t.id, t.name, c.id, c.name
+                HAVING SUM(ip.quantity) = (
+                    SELECT MAX(theme_totals.total)
+                    FROM (
+                        SELECT SUM(ip2.quantity) AS total
+                        FROM inventory_parts ip2
+                        JOIN inventories i2 ON ip2.inventory_id = i2.id
+                        JOIN sets s2 ON i2.set_num = s2.set_num
+                        WHERE s2.theme_id = t.id
+                        GROUP BY ip2.color_id
+                    ) AS theme_totals
+                )
+                ORDER BY theme_name;
+                """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Most frequently used color by theme");
+
+            while (resultSet.next()) {
+                System.out.println(
+                        resultSet.getString("theme_name") + " " +
+                                resultSet.getString("color_name") + " " +
+                                resultSet.getInt("total_quantity")
+                );
+            }
+
+            resultSet.close();
+            statement.close();
+
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    /*
+     * query: show all parts that are parents but are not children of any parts.
+     */
+    public void parentPartsButNotChildren() {
+        try {
+            String sql = """
+                SELECT parts.name
+                FROM parts
+                WHERE parts.part_num IN (
+                    SELECT parent_part_num
+                    FROM part_relationships
+                )
+                AND parts.part_num NOT IN (
+                    SELECT child_part_num
+                    FROM part_relationships
+                );
+                """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Parent parts that are not children");
+
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("name"));
+            }
+
+            resultSet.close();
+            statement.close();
+
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
     // ---------------------Queries for Lookup Tables----------------------------------
 
     /**
