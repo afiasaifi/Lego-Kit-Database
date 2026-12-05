@@ -57,8 +57,9 @@ public class LEGOQueries {
         }
     }
 
+    // ----------------------Queries on Sets--------------------------
     /**
-     * Query 1: largest sets in each theme whose name matches the input.
+     * Query s1: largest sets in each theme whose name matches the input.
      * Ties are all returned.
      */
     public void getLargestSetPerTheme(String themeName) {
@@ -91,7 +92,7 @@ public class LEGOQueries {
     }
 
     /**
-     * Query 2: sets that contain a part from a matching category but have no
+     * Query s2: sets that contain a part from a matching category but have no
      * minifigs.
      */
     public void getSetsWithCategoryNoMinifigs(String categoryName) {
@@ -123,33 +124,7 @@ public class LEGOQueries {
     }
 
     /**
-     * Query 3: elements (part + color combinations) not used in any set.
-     */
-    public void getUnusedElements() {
-        try {
-            String sql = "SELECT e.element_id, e.part_num, e.color_id FROM element e "
-                    + "WHERE NOT EXISTS ( "
-                    + "  SELECT 1 FROM inventory_parts ip "
-                    + "  WHERE ip.part_num = e.part_num AND ip.color_id = e.color_id)";
-
-            Statement statement = connection.createStatement();
-            ResultSet resultSet = statement.executeQuery(sql);
-
-            System.out.println("Elements not used in any set");
-            while (resultSet.next()) {
-                System.out.println(resultSet.getInt("element_id") + " - "
-                        + resultSet.getString("part_num") + ", "
-                        + resultSet.getInt("color_id"));
-            }
-            resultSet.close();
-            statement.close();
-        } catch (SQLException e) {
-            e.printStackTrace(System.out);
-        }
-    }
-
-    /**
-     * Query 4: Sets with the largest number of inventories in each theme.
+     * Query s3: Sets with the largest number of inventories in each theme.
      */
     public void setsWithMostInventoriesPerTheme() {
         try {
@@ -202,117 +177,9 @@ public class LEGOQueries {
             e.printStackTrace(System.out);
         }
     }
-    /**
-     * Query 5: Top n themes that use the widest variety of colors across their parts.
-     */
-    public void themesWithMostColors(int limit) {
-        try {
-            String sql = """
-                            SELECT 
-                                themes.id AS theme_id,
-                                themes.name AS themeName,
-                                themes.parent_id,
-                                COUNT(DISTINCT inventory_parts.color_id) AS colorCount
-                            FROM themes
-                            LEFT JOIN sets ON themes.id = sets.theme_id
-                            LEFT JOIN inventories ON sets.set_num = inventories.set_num
-                            LEFT JOIN inventory_parts ON inventories.id = inventory_parts.inventory_id
-                            GROUP BY themes.id, themes.parent_id, themes.name
-                            ORDER BY colorCount DESC
-                            LIMIT ?;
-                        """;
-
-            PreparedStatement statement = connection.prepareStatement(sql);
-            statement.setInt(1, limit);
-            ResultSet resultSet = statement.executeQuery();
-
-            System.out.println("Themes with with widest variety of colors");
-            while (resultSet.next()) {
-                System.out.println(resultSet.getInt("theme_id") + " "
-                                + resultSet.getString("themeName") + " - "
-                                + resultSet.getInt("parent_id") + " "
-                                + resultSet.getInt("colorCount"));
-            }
-            resultSet.close();
-            statement.close();
-        } catch (SQLException e) {
-            e.printStackTrace(System.out);
-        }
-    }
 
     /**
-     * Query 6: Minifigs included in sets after the specified year.
-     */
-    public void minifigsInSetsAfterYear(int year) {
-        try {
-            String sql = """
-                            SELECT fig_num, name
-                            FROM minifigs
-                            WHERE minifigs.fig_num IN (
-                                SELECT DISTINCT imf.fig_num
-                                FROM inventory_minifigs imf
-                                JOIN inventory_sets iset 
-                                    ON iset.inventory_id = imf.inventory_id
-                                JOIN sets 
-                                    ON sets.set_num = iset.set_num
-                                WHERE s.year > ?
-                            );
-                        """;
-
-            PreparedStatement statement = connection.prepareStatement(sql);
-            statement.setInt(1, year);
-            ResultSet resultSet = statement.executeQuery();
-
-            System.out.println("Minifigs included in sets after " + year);
-            while (resultSet.next()) {
-                System.out.println(resultSet.getString("fig_num") + " "
-                                + resultSet.getString("name"));
-            }
-            resultSet.close();
-            statement.close();
-        } catch (SQLException e) {
-            e.printStackTrace(System.out);
-        }
-    }
-
-    /**
-     * Query 7: Standalone themes with no parent and no child.
-     */
-    public void standaloneThemes(int limit) {
-        try {
-            String sql = """
-                            SELECT id, name
-                            FROM themes t1
-                            WHERE NOT EXISTS (
-                                SELECT *
-                                FROM themes child
-                                WHERE child.parent_id = t1.id
-                            )
-                            AND NOT EXISTS (
-                                SELECT *
-                                FROM themes t2
-                                WHERE t2.id = t1.parent_id
-                            ) LIMIT ?;
-                        """;
-
-            PreparedStatement statement = connection.prepareStatement(sql);
-            statement.setInt(1, limit);
-            ResultSet resultSet = statement.executeQuery();
-
-            System.out.println("Standalone themes");
-            while (resultSet.next()) {
-                System.out.println(resultSet.getString("id") + " "
-                                + resultSet.getString("name"));
-            }
-            resultSet.close();
-            statement.close();
-        } catch (SQLException e) {
-            e.printStackTrace(System.out);
-        }
-    }
-
-    /**
-     * Query 8: Sets that include a minifig whose name matches the input,
+     * Query s4: Sets that include a minifig whose name matches the input,
      * with the set's year and theme.
      */
     public void setsWithMinifig(String minifigName) {
@@ -356,8 +223,112 @@ public class LEGOQueries {
         }
     }
 
+
+    // ----------------------Queries on Elements--------------------------
+
     /**
-     * Query 9: Themes whose average set size (in parts) is larger than the
+     * Query e1: elements (part + color combinations) not used in any set.
+     */
+    public void getUnusedElements() {
+        try {
+            String sql = "SELECT e.element_id, e.part_num, e.color_id FROM element e "
+                    + "WHERE NOT EXISTS ( "
+                    + "  SELECT 1 FROM inventory_parts ip "
+                    + "  WHERE ip.part_num = e.part_num AND ip.color_id = e.color_id)";
+
+            Statement statement = connection.createStatement();
+            ResultSet resultSet = statement.executeQuery(sql);
+
+            System.out.println("Elements not used in any set");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getInt("element_id") + " - "
+                        + resultSet.getString("part_num") + ", "
+                        + resultSet.getInt("color_id"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    // ----------------------Queries on Themes--------------------------
+    /**
+     * Query t1: Top n themes that use the widest variety of colors across their parts.
+     */
+    public void themesWithMostColors(int limit) {
+        try {
+            String sql = """
+                            SELECT 
+                                themes.id AS theme_id,
+                                themes.name AS themeName,
+                                themes.parent_id,
+                                COUNT(DISTINCT inventory_parts.color_id) AS colorCount
+                            FROM themes
+                            LEFT JOIN sets ON themes.id = sets.theme_id
+                            LEFT JOIN inventories ON sets.set_num = inventories.set_num
+                            LEFT JOIN inventory_parts ON inventories.id = inventory_parts.inventory_id
+                            GROUP BY themes.id, themes.parent_id, themes.name
+                            ORDER BY colorCount DESC
+                            LIMIT ?;
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setInt(1, limit);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Themes with with widest variety of colors");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getInt("theme_id") + " "
+                                + resultSet.getString("themeName") + " - "
+                                + resultSet.getInt("parent_id") + " "
+                                + resultSet.getInt("colorCount"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    /**
+     * Query t2: Standalone themes with no parent and no child.
+     */
+    public void standaloneThemes(int limit) {
+        try {
+            String sql = """
+                            SELECT id, name
+                            FROM themes t1
+                            WHERE NOT EXISTS (
+                                SELECT *
+                                FROM themes child
+                                WHERE child.parent_id = t1.id
+                            )
+                            AND NOT EXISTS (
+                                SELECT *
+                                FROM themes t2
+                                WHERE t2.id = t1.parent_id
+                            ) LIMIT ?;
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setInt(1, limit);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Standalone themes");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("id") + " "
+                                + resultSet.getString("name"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    /**
+     * Query t3: Themes whose average set size (in parts) is larger than the
      * average size of all sets.
      */
     public void themesAboveAverageSetSize() {
@@ -399,50 +370,8 @@ public class LEGOQueries {
         }
     }
 
-    /**
-     * Query 10: Top n parts that appear in the most different sets
-     * (spare parts are not counted).
-     */
-    public void mostCommonParts(int limit) {
-        try {
-            String sql = """
-                            SELECT TOP (?)
-                                parts.part_num,
-                                parts.name AS partName,
-                                part_categories.name AS categoryName,
-                                COUNT(DISTINCT inventories.set_num) AS setCount
-                            FROM parts
-                            JOIN inventory_parts
-                                ON inventory_parts.part_num = parts.part_num
-                            JOIN inventories
-                                ON inventories.id = inventory_parts.inventory_id
-                            LEFT JOIN part_categories
-                                ON part_categories.id = parts.part_cat_id
-                            WHERE inventory_parts.is_spare = 0
-                            GROUP BY parts.part_num, parts.name, part_categories.name
-                            ORDER BY setCount DESC;
-                        """;
-
-            PreparedStatement statement = connection.prepareStatement(sql);
-            statement.setInt(1, limit);
-            ResultSet resultSet = statement.executeQuery();
-
-            System.out.println("Top " + limit + " parts used in the most sets");
-            while (resultSet.next()) {
-                System.out.println(resultSet.getString("part_num") + " "
-                                + resultSet.getString("partName") + " ("
-                                + resultSet.getString("categoryName") + ") - "
-                                + resultSet.getInt("setCount") + " sets");
-            }
-            resultSet.close();
-            statement.close();
-        } catch (SQLException e) {
-            e.printStackTrace(System.out);
-        }
-    }
-
     /*
-     * query: most popular themes by year
+     * Query t4: most popular themes by year
      */
     public void mostPopularThemesByYear() {
         try {
@@ -484,8 +413,125 @@ public class LEGOQueries {
         }
     }
 
+    // ----------------------Queries on Minifigs--------------------------
+    /**
+     * Query m1: Minifigs included in sets after the specified year.
+     */
+    public void minifigsInSetsAfterYear(int year) {
+        try {
+            String sql = """
+                            SELECT fig_num, name
+                            FROM minifigs
+                            WHERE minifigs.fig_num IN (
+                                SELECT DISTINCT imf.fig_num
+                                FROM inventory_minifigs imf
+                                JOIN inventory_sets iset 
+                                    ON iset.inventory_id = imf.inventory_id
+                                JOIN sets
+                                    ON sets.set_num = iset.set_num
+                                WHERE sets.year > ?
+                            );
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setInt(1, year);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Minifigs included in sets after " + year);
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("fig_num") + " "
+                                + resultSet.getString("name"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    // ----------------------Queries on Parts--------------------------
+
+    /**
+     * Query p1: Top n parts that appear in the most different sets
+     * (spare parts are not counted).
+     */
+    public void mostCommonParts(int limit) {
+        try {
+            String sql = """
+                            SELECT TOP (?)
+                                parts.part_num,
+                                parts.name AS partName,
+                                part_categories.name AS categoryName,
+                                COUNT(DISTINCT inventories.set_num) AS setCount
+                            FROM parts
+                            JOIN inventory_parts
+                                ON inventory_parts.part_num = parts.part_num
+                            JOIN inventories
+                                ON inventories.id = inventory_parts.inventory_id
+                            LEFT JOIN part_categories
+                                ON part_categories.id = parts.part_cat_id
+                            WHERE inventory_parts.is_spare = 0
+                            GROUP BY parts.part_num, parts.name, part_categories.name
+                            ORDER BY setCount DESC;
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setInt(1, limit);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Top " + limit + " parts used in the most sets");
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("part_num") + " "
+                                + resultSet.getString("partName") + " ("
+                                + resultSet.getString("categoryName") + ") - "
+                                + resultSet.getInt("setCount") + " sets");
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
     /*
-     * query: the most frequently used color for each theme
+     * Query p2: show all parts that are parents but are not children of any parts.
+     */
+    public void parentPartsButNotChildren() {
+        try {
+            String sql = """
+                SELECT parts.name
+                FROM parts
+                WHERE parts.part_num IN (
+                    SELECT parent_part_num
+                    FROM part_relationships
+                )
+                AND parts.part_num NOT IN (
+                    SELECT child_part_num
+                    FROM part_relationships
+                );
+                """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Parent parts that are not children");
+
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("name"));
+            }
+
+            resultSet.close();
+            statement.close();
+
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    // ----------------------Queries on Colors--------------------------
+
+    /*
+     * Query c1: the most frequently used color for each theme
      */
     public void mostFrequentlyUsedColorByTheme() {
         try {
@@ -535,43 +581,10 @@ public class LEGOQueries {
         }
     }
 
+    // ----------------------Queries on Inventories--------------------------
+
     /*
-     * query: show all parts that are parents but are not children of any parts.
-     */
-    public void parentPartsButNotChildren() {
-        try {
-            String sql = """
-                SELECT parts.name
-                FROM parts
-                WHERE parts.part_num IN (
-                    SELECT parent_part_num
-                    FROM part_relationships
-                )
-                AND parts.part_num NOT IN (
-                    SELECT child_part_num
-                    FROM part_relationships
-                );
-                """;
-
-            PreparedStatement statement = connection.prepareStatement(sql);
-            ResultSet resultSet = statement.executeQuery();
-
-            System.out.println("Parent parts that are not children");
-
-            while (resultSet.next()) {
-                System.out.println(resultSet.getString("name"));
-            }
-
-            resultSet.close();
-            statement.close();
-
-        } catch (SQLException e) {
-            e.printStackTrace(System.out);
-        }
-    }
-
-       /*
-    * Inventories that contain an element which has no entries in the set inventory
+    * Query i1: Inventories that contain an element which has no entries in the set inventory
     */
     public void getStandaloneInventoryWithoutElement(int n) {
         try {
