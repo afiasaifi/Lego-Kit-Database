@@ -581,6 +581,45 @@ public class LEGOQueries {
         }
     }
 
+      /*
+    * Query c2: Gets colours that were used for the longest span of years 
+    * and limits the result based on the user's input
+    */
+    public void getColorLongestSpanofYears(int numC) {
+        try {
+            String sql = """
+                SELECT c.name AS color,
+                MIN(s.year) AS first_year,
+                MAX(s.year) AS last_year,
+                MAX(s.year) - MIN(s.year) AS years_in_use,
+                COUNT(DISTINCT s.set_num) AS sets_using_color
+         FROM inventory_parts ip
+         JOIN inventories i ON ip.inventory_id = i.id
+         JOIN sets s ON i.set_num = s.set_num
+         JOIN colors c ON ip.color_id = c.id
+         WHERE i.version = 1
+           AND c.name NOT IN ('Unknown', '[No Color]')
+         GROUP BY c.id, c.name
+         ORDER BY years_in_use DESC, sets_using_color DESC
+         LIMIT ?;
+            """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setInt(1, numC);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println(numC+ "colours used the longests are: ");
+            while (resultSet.next()) {
+                System.out.println("Color " + resultSet.getString("color") + " used first in " +resultSet.getString("first_year")+" and used most recently in"+
+                +resultSet.getString("last_year")+". It was used  for " + resultSet.getString("years_in_use")+" years. The number of sets using the colour is "+ resultSet.getString("sets_using_color"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
     // ----------------------Queries on Inventories--------------------------
 
     /*
@@ -606,6 +645,52 @@ public class LEGOQueries {
             System.out.println("Inventories that contain an element of id: "+ n + " not in set inventry  ");
             while (resultSet.next()) {
                 System.out.println(resultSet.getString("i.id"));
+            }
+            resultSet.close();
+            statement.close();
+        } catch (SQLException e) {
+            e.printStackTrace(System.out);
+        }
+    }
+
+    /**
+     * Finds  inventories set that contain colours given by the user
+     */
+    public void getInventoryWithGivenColours(String color1, string color2) {
+        try {
+            String sql = """
+                SELECT DISTINCT s.set_num, s.name
+                FROM sets s
+                JOIN inventories i
+                    ON s.set_num = i.set_num
+                JOIN inventory_parts ip
+                    ON i.id = ip.inventory_id
+                JOIN colors c
+                    ON ip.color_id = c.id
+                WHERE c.name = ?
+
+                INTERSECT
+
+                SELECT DISTINCT s.set_num, s.name
+                FROM sets s
+                JOIN inventories i
+                    ON s.set_num = i.set_num
+                JOIN inventory_parts ip
+                    ON i.id = ip.inventory_id
+                JOIN colors c
+                    ON ip.color_id = c.id
+                WHERE c.name = ?
+
+                        """;
+
+            PreparedStatement statement = connection.prepareStatement(sql);
+            statement.setString(1, color1);
+            statement.setString(1, color2);
+            ResultSet resultSet = statement.executeQuery();
+
+            System.out.println("Inventories that contain color " + color1 + " and color"+color2);
+            while (resultSet.next()) {
+                System.out.println(resultSet.getString("s.set_num")+ " "resultSet.getString("s.name"));
             }
             resultSet.close();
             statement.close();
