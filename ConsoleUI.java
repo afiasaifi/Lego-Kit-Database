@@ -80,6 +80,18 @@ public class ConsoleUI {
 				}
 			}
 
+			else if (parts[0].equals("deleteall")) {
+				if (confirm(console, "This deletes ALL tables and data from the database. Continue? (y/n) ")) {
+					runSetup(false);
+				}
+			}
+
+			else if (parts[0].equals("repopulate")) {
+				if (confirm(console, "This deletes everything and reloads all data (several minutes). Continue? (y/n) ")) {
+					runSetup(true);
+				}
+			}
+
 			else
 				System.out.println("Read the help with h.");
 
@@ -88,6 +100,28 @@ public class ConsoleUI {
 		}
 
 		console.close();
+	}
+
+  /** Asks a yes/no question; only "y" or "yes" counts as yes. */
+  private static boolean confirm(Scanner console, String question) {
+		System.out.print(question);
+		if (!console.hasNextLine())
+			return false;
+		String answer = console.nextLine().trim().toLowerCase();
+		return answer.equals("y") || answer.equals("yes");
+	}
+
+  /** Deletes all tables, or deletes and reloads everything, using its own connection. */
+  private static void runSetup(boolean repopulate) {
+		try (java.sql.Connection connection = DatabaseSetup.connect()) {
+			DatabaseSetup setup = new DatabaseSetup(connection);
+			if (repopulate)
+				setup.repopulate();
+			else
+				setup.deleteAll();
+		} catch (java.sql.SQLException | java.io.IOException e) {
+			System.out.println("Database setup failed: " + e.getMessage());
+		}
 	}
 
   private static void printHelp() {
@@ -124,6 +158,10 @@ public class ConsoleUI {
 		System.out.println("Queries on Lookup Tables");
 		System.out.println("vCol <optional n> - View colors");
 		System.out.println("vCat <optional n> - View part categories");
+
+		System.out.println("Database management");
+		System.out.println("deleteall - Delete all tables and data");
+		System.out.println("repopulate - Delete everything, recreate the tables and reload all data");
 
 		// System.out.println("Commands:");
 		System.out.println("h - Get help");
