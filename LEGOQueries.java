@@ -611,7 +611,7 @@ public class LEGOQueries {
             System.out.println(numC+ "colours used the longests are: ");
             while (resultSet.next()) {
                 System.out.println("Color " + resultSet.getString("color") + " used first in " +resultSet.getString("first_year")+" and used most recently in"+
-                +resultSet.getString("last_year")+". It was used  for " + resultSet.getString("years_in_use")+" years. The number of sets using the colour is "+ resultSet.getString("sets_using_color"));
+                resultSet.getString("last_year")+". It was used  for " + resultSet.getString("years_in_use")+" years. The number of sets using the colour is "+ resultSet.getString("sets_using_color"));
             }
             resultSet.close();
             statement.close();
@@ -656,7 +656,7 @@ public class LEGOQueries {
     /**
      * Finds  inventories set that contain colours given by the user
      */
-    public void getInventoryWithGivenColours(String color1, string color2) {
+    public void getInventoryWithGivenColours(String color1, String color2) {
         try {
             String sql = """
                 SELECT DISTINCT s.set_num, s.name
@@ -690,7 +690,10 @@ public class LEGOQueries {
 
             System.out.println("Inventories that contain color " + color1 + " and color"+color2);
             while (resultSet.next()) {
-                System.out.println(resultSet.getString("s.set_num")+ " "resultSet.getString("s.name"));
+                System.out.println(
+                        resultSet.getString("set_num") + " " +
+                                resultSet.getString("name")
+                );
             }
             resultSet.close();
             statement.close();
@@ -710,9 +713,9 @@ public class LEGOQueries {
             String sql = "";
 
             if (limit == 0) {
-                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets, y1, y2 FROM colors";
+                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets, y1, y2 FROM tent.colors";
             } else {
-                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets, y1, y2 FROM colors LIMIT ?";
+                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets, y1, y2 FROM tent.colors LIMIT ?";
             }
 
             PreparedStatement statement = connection.prepareStatement(sql);
@@ -728,7 +731,6 @@ public class LEGOQueries {
                                 + resultSet.getString("rgb") + " "
                                 + resultSet.getBoolean("is_trans") + " "
                                 + resultSet.getInt("num_parts") + " "
-                                + resultSet.getInt("set_parts") + " "
                                 + resultSet.getString("y1") + " "
                                 + resultSet.getString("y2"));
             }
@@ -748,9 +750,9 @@ public class LEGOQueries {
             String sql = "";
 
             if (limit == 0) {
-                sql = "SELECT id, name FROM part_categories";
+                sql = "SELECT id, name FROM tent.part_categories";
             } else {
-                sql = "SELECT id, name FROM part_categories LIMIT ?";
+                sql = "SELECT id, name FROM tent.part_categories LIMIT ?";
             }
 
             PreparedStatement statement = connection.prepareStatement(sql);
