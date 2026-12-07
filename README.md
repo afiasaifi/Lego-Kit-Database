@@ -4,7 +4,7 @@
 ## Data validation
 
 The cleaned CSV tables are in the `cleaned` folder. 
-The raw data files were cleaned using the python pandas scripts to remove empty spaces, references missing in parent table and replacing them with nulls, finding duplicate rows and keys. 
+The raw data files were cleaned using the Python pandas scripts to remove empty spaces, replace references missing in the parent table and replace them with nulls, finding duplicate rows and keys. 
 
 ```
 python scripts/check.py
@@ -22,9 +22,14 @@ python -m pip install pandas
 
 For MacOS:
 ```
+
+
 python3 -m venv .venv
 source .venv/bin/activate
 
 python -m pip install --upgrade pip
 python -m pip install pandas
 ```
+Running the code on Aviary
+- use the make command
+- type out java -cp .:mssql-jdbc-11.2.0.jre11.jar ConsoleUI
