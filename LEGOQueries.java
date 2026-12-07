@@ -11,31 +11,11 @@ public class LEGOQueries {
         connection = null;
 
         // Read username and password from auth.cfg
-        Properties prop = new Properties();
-        String fileName = "auth.cfg";
-        try {
-            FileInputStream configFile = new FileInputStream(fileName);
-            prop.load(configFile);
-            configFile.close();
-        } catch (FileNotFoundException ex) {
-            System.out.println("Could not find config file.");
-            System.exit(1);
-        } catch (IOException ex) {
-            System.out.println("Error reading config file.");
-            System.exit(1);
-        }
-
-        String username = prop.getProperty("username");
-        String password = prop.getProperty("password");
-        if (username == null || password == null) {
-            System.out.println("Username or password not provided.");
-            System.exit(1);
-        }
 
         String url = "jdbc:sqlserver://uranium.cs.umanitoba.ca:1433;"
                 + "database=cs3380;"
-                + "user=" + username + ";"
-                + "password=" + password + ";"
+                + "user=tent;"
+                + "password=7995798;"
                 + "encrypt=false;"
                 + "trustServerCertificate=false;"
                 + "loginTimeout=30;";
@@ -66,7 +46,7 @@ public class LEGOQueries {
         try {
             String sql = "WITH themeSizes AS ( "
                     + "  SELECT t.id AS themeId, t.name AS themeName, s.name AS setName, s.num_parts "
-                    + "  FROM sets s JOIN theme t ON t.id = s.theme_id "
+                    + "  FROM tent.sets s JOIN tent.theme t ON t.id = s.theme_id "
                     + "  WHERE t.name LIKE ?), "
                     + "maxSizes AS ( "
                     + "  SELECT themeId, MAX(num_parts) AS maxParts FROM themeSizes GROUP BY themeId) "
@@ -97,16 +77,16 @@ public class LEGOQueries {
      */
     public void getSetsWithCategoryNoMinifigs(String categoryName) {
         try {
-            String sql = "SELECT s.set_num, s.name FROM sets s "
+            String sql = "SELECT s.set_num, s.name FROM tent.sets s "
                     + "WHERE s.set_num IN ( "
-                    + "  SELECT i.set_num FROM inventory i "
-                    + "  JOIN inventory_parts ip ON ip.inventory_id = i.id "
-                    + "  JOIN parts p ON p.part_num = ip.part_num "
-                    + "  JOIN part_categories pc ON pc.id = p.part_cat_id "
+                    + "  SELECT i.set_num FROM tent.inventories i "
+                    + "  JOIN tent.inventory_parts ip ON ip.inventory_id = i.id "
+                    + "  JOIN tent.parts p ON p.part_num = ip.part_num "
+                    + "  JOIN tent.part_categories pc ON pc.id = p.part_cat_id "
                     + "  WHERE pc.name LIKE ?) "
                     + "AND s.set_num NOT IN ( "
-                    + "  SELECT i.set_num FROM inventory i "
-                    + "  JOIN inventory_minifig im ON im.inventory_id = i.id)";
+                    + "  SELECT i.set_num FROM tent.inventories i "
+                    + "  JOIN tent.inventory_minifig im ON im.inventory_id = i.id)";
 
             PreparedStatement statement = connection.prepareStatement(sql);
             statement.setString(1, "%" + categoryName + "%");
@@ -135,10 +115,10 @@ public class LEGOQueries {
                                     sets.name AS setName,
                                     sets.theme_id,
                                     COUNT(inventory_sets.inventory_id) AS invCount
-                                FROM sets
-                                LEFT JOIN inventory_sets 
+                                FROM tent.sets
+                                LEFT JOIN tent.inventory_sets 
                                     ON sets.set_num = inventory_sets.set_num
-                                GROUP BY sets.set_num, setName, sets.theme_id
+                                GROUP BY sets.set_num, sets.name, sets.theme_id
                             ),
                             maxCountPerTheme AS (
                                 SELECT 
@@ -148,28 +128,30 @@ public class LEGOQueries {
                                 GROUP BY theme_id
                             )
                             SELECT 
-                                themes.name AS themeName,
-                                themes.parent_id,
+                                theme.name AS themeName,
+                                theme.parent_id,
                                 MIN(i.setName) AS setName, 
                                 m.maxCount AS maxInventoryCount
-                            FROM themes 
+                            FROM tent.theme 
                             LEFT JOIN maxCountPerTheme m 
-                                ON themes.id = m.theme_id
+                                ON theme.id = m.theme_id
                             LEFT JOIN inventoryCountPerSet i 
                                 ON m.maxCount = i.invCount 
                                 AND m.theme_id = i.theme_id
-                            GROUP BY themes.id, themes.name, themes.parent_id, m.maxCount
+                            GROUP BY theme.id, theme.name, theme.parent_id, m.maxCount
                         """;
 
             PreparedStatement statement = connection.prepareStatement(sql);
             ResultSet resultSet = statement.executeQuery();
 
             System.out.println("Sets with the largest number of inventories in each theme.");
-            while(resultSet.next()) {
-                System.out.println(resultSet.getString("themeName") 
-                                + "(" + resultSet.getInt("parent_id") + ") - "
-                                + resultSet.getString("setName") + " " 
-                                + resultSet.getInt("maxInventoryCount"));
+            while (resultSet.next()) {
+                System.out.println(
+                        "Theme: " + resultSet.getString("themeName")
+                                + " | Parent Theme ID: " + resultSet.getInt("parent_id")
+                                + " | Set: " + resultSet.getString("setName")
+                                + " | Maximum Inventory Count: " + resultSet.getInt("maxInventoryCount")
+                );
             }
             resultSet.close();
             statement.close();
@@ -192,14 +174,14 @@ public class LEGOQueries {
                                 sets.name AS setName,
                                 sets.year,
                                 theme.name AS themeName
-                            FROM miniFig
-                            JOIN inventory_minifig
+                            FROM tent.miniFig
+                            JOIN tent.inventory_minifig
                                 ON inventory_minifig.fig_num = miniFig.fig_num
-                            JOIN inventories
+                            JOIN tent.inventories
                                 ON inventories.id = inventory_minifig.inventory_id
-                            JOIN sets
+                            JOIN tent.sets
                                 ON sets.set_num = inventories.set_num
-                            LEFT JOIN theme
+                            LEFT JOIN tent.theme
                                 ON theme.id = sets.theme_id
                             WHERE miniFig.name LIKE ?
                             ORDER BY sets.year, sets.set_num;
@@ -211,10 +193,14 @@ public class LEGOQueries {
 
             System.out.println("Sets that include a minifig matching '" + minifigName + "'");
             while (resultSet.next()) {
-                System.out.println(resultSet.getString("figName") + " (" + resultSet.getString("fig_num") + ") - "
-                                + resultSet.getString("setName") + " (" + resultSet.getString("set_num") + "), "
-                                + resultSet.getInt("year") + ", "
-                                + resultSet.getString("themeName"));
+                System.out.println(
+                        "Minifigure: " + resultSet.getString("figName")
+                                + " | Minifigure Number: " + resultSet.getString("fig_num")
+                                + " | Set: " + resultSet.getString("setName")
+                                + " | Set Number: " + resultSet.getString("set_num")
+                                + " | Release Year: " + resultSet.getInt("year")
+                                + " | Theme: " + resultSet.getString("themeName")
+                );
             }
             resultSet.close();
             statement.close();
@@ -231,9 +217,9 @@ public class LEGOQueries {
      */
     public void getUnusedElements() {
         try {
-            String sql = "SELECT e.element_id, e.part_num, e.color_id FROM element e "
+            String sql = "SELECT e.element_id, e.part_num, e.color_id FROM tent.elements e "
                     + "WHERE NOT EXISTS ( "
-                    + "  SELECT 1 FROM inventory_parts ip "
+                    + "  SELECT 1 FROM tent.inventory_parts ip "
                     + "  WHERE ip.part_num = e.part_num AND ip.color_id = e.color_id)";
 
             Statement statement = connection.createStatement();
@@ -260,17 +246,17 @@ public class LEGOQueries {
         try {
             String sql = """
                             SELECT 
-                                themes.id AS theme_id,
-                                themes.name AS themeName,
-                                themes.parent_id,
+                                theme.id AS theme_id,
+                                theme.name AS themeName,
+                                theme.parent_id,
                                 COUNT(DISTINCT inventory_parts.color_id) AS colorCount
-                            FROM themes
-                            LEFT JOIN sets ON themes.id = sets.theme_id
-                            LEFT JOIN inventories ON sets.set_num = inventories.set_num
-                            LEFT JOIN inventory_parts ON inventories.id = inventory_parts.inventory_id
-                            GROUP BY themes.id, themes.parent_id, themes.name
+                            FROM tent.theme
+                            LEFT JOIN tent.sets ON theme.id = sets.theme_id
+                            LEFT JOIN tent.inventories ON sets.set_num = inventories.set_num
+                            LEFT JOIN tent.inventory_parts ON inventories.id = inventory_parts.inventory_id
+                            GROUP BY theme.id, theme.parent_id, theme.name
                             ORDER BY colorCount DESC
-                            LIMIT ?;
+                            OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY;
                         """;
 
             PreparedStatement statement = connection.prepareStatement(sql);
@@ -279,10 +265,12 @@ public class LEGOQueries {
 
             System.out.println("Themes with with widest variety of colors");
             while (resultSet.next()) {
-                System.out.println(resultSet.getInt("theme_id") + " "
-                                + resultSet.getString("themeName") + " - "
-                                + resultSet.getInt("parent_id") + " "
-                                + resultSet.getInt("colorCount"));
+                System.out.println(
+                        "Theme ID: " + resultSet.getInt("theme_id")
+                                + " | Theme: " + resultSet.getString("themeName")
+                                + " | Parent Theme ID: " + resultSet.getInt("parent_id")
+                                + " | Number of Distinct Colors: " + resultSet.getInt("colorCount")
+                );
             }
             resultSet.close();
             statement.close();
@@ -298,27 +286,31 @@ public class LEGOQueries {
         try {
             String sql = """
                             SELECT id, name
-                            FROM themes t1
+                            FROM tent.theme t1
                             WHERE NOT EXISTS (
                                 SELECT *
-                                FROM themes child
+                                FROM tent.theme child
                                 WHERE child.parent_id = t1.id
                             )
                             AND NOT EXISTS (
                                 SELECT *
-                                FROM themes t2
+                                FROM tent.theme t2
                                 WHERE t2.id = t1.parent_id
-                            ) LIMIT ?;
+                            )
+                            ORDER BY name
+                            OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY;
                         """;
 
             PreparedStatement statement = connection.prepareStatement(sql);
             statement.setInt(1, limit);
             ResultSet resultSet = statement.executeQuery();
 
-            System.out.println("Standalone themes");
+            System.out.println("Standalone themes (no parent and no child)");
             while (resultSet.next()) {
-                System.out.println(resultSet.getString("id") + " "
-                                + resultSet.getString("name"));
+                System.out.println(
+                        "Theme ID: " + resultSet.getInt("id")
+                                + " | Theme Name: " + resultSet.getString("name")
+                );
             }
             resultSet.close();
             statement.close();
@@ -340,8 +332,8 @@ public class LEGOQueries {
                                     theme.name AS themeName,
                                     COUNT(sets.set_num) AS setCount,
                                     AVG(CAST(sets.num_parts AS FLOAT)) AS avgParts
-                                FROM theme
-                                JOIN sets
+                                FROM tent.theme
+                                JOIN tent.sets
                                     ON sets.theme_id = theme.id
                                 GROUP BY theme.id, theme.name
                             )
@@ -349,7 +341,7 @@ public class LEGOQueries {
                             FROM themeAverages
                             WHERE avgParts > (
                                 SELECT AVG(CAST(num_parts AS FLOAT))
-                                FROM sets
+                                FROM tent.sets
                             )
                             ORDER BY avgParts DESC;
                         """;
@@ -360,8 +352,8 @@ public class LEGOQueries {
             System.out.println("Themes with a larger average set size than the overall average");
             while (resultSet.next()) {
                 System.out.println(resultSet.getString("themeName") + " - "
-                                + resultSet.getInt("setCount") + " sets, "
-                                + String.format("%.1f", resultSet.getDouble("avgParts")) + " parts on average");
+                        + resultSet.getInt("setCount") + " sets, "
+                        + String.format("%.1f", resultSet.getDouble("avgParts")) + " parts on average");
             }
             resultSet.close();
             statement.close();
@@ -377,14 +369,14 @@ public class LEGOQueries {
         try {
             String sql = """
                 SELECT t.name, s.year, COUNT(*) AS total_sets
-                FROM themes t
-                JOIN sets s ON t.id = s.theme_id
+                FROM tent.theme t
+                JOIN tent.sets s ON t.id = s.theme_id
                 GROUP BY t.name, s.year
                 HAVING COUNT(*) = (
                     SELECT MAX(theme_count)
                     FROM (
                         SELECT COUNT(*) AS theme_count
-                        FROM sets s2
+                        FROM tent.sets s2
                         WHERE s2.year = s.year
                         GROUP BY s2.theme_id
                     ) AS yearly_counts
@@ -399,9 +391,9 @@ public class LEGOQueries {
 
             while (resultSet.next()) {
                 System.out.println(
-                        resultSet.getString("name") + " " +
-                                resultSet.getInt("year") + " " +
-                                resultSet.getInt("total_sets")
+                        "Theme Name: " + resultSet.getString("name")
+                                + " | Year: " + resultSet.getInt("year")
+                                + " | Total Number of Sets: " + resultSet.getInt("total_sets")
                 );
             }
 
@@ -421,13 +413,13 @@ public class LEGOQueries {
         try {
             String sql = """
                             SELECT fig_num, name
-                            FROM minifigs
-                            WHERE minifigs.fig_num IN (
+                            FROM tent.miniFig
+                            WHERE miniFig.fig_num IN (
                                 SELECT DISTINCT imf.fig_num
-                                FROM inventory_minifigs imf
-                                JOIN inventory_sets iset 
+                                FROM tent.inventory_minifig imf
+                                JOIN tent.inventory_sets iset 
                                     ON iset.inventory_id = imf.inventory_id
-                                JOIN sets
+                                JOIN tent.sets
                                     ON sets.set_num = iset.set_num
                                 WHERE sets.year > ?
                             );
@@ -437,10 +429,12 @@ public class LEGOQueries {
             statement.setInt(1, year);
             ResultSet resultSet = statement.executeQuery();
 
-            System.out.println("Minifigs included in sets after " + year);
+            System.out.println("Minifigs included in sets after year " + year);
             while (resultSet.next()) {
-                System.out.println(resultSet.getString("fig_num") + " "
-                                + resultSet.getString("name"));
+                System.out.println(
+                        "Minifigure Number: " + resultSet.getString("fig_num")
+                                + " | Minifigure Name: " + resultSet.getString("name")
+                );
             }
             resultSet.close();
             statement.close();
@@ -463,12 +457,12 @@ public class LEGOQueries {
                                 parts.name AS partName,
                                 part_categories.name AS categoryName,
                                 COUNT(DISTINCT inventories.set_num) AS setCount
-                            FROM parts
-                            JOIN inventory_parts
+                            FROM tent.parts
+                            JOIN tent.inventory_parts
                                 ON inventory_parts.part_num = parts.part_num
-                            JOIN inventories
+                            JOIN tent.inventories
                                 ON inventories.id = inventory_parts.inventory_id
-                            LEFT JOIN part_categories
+                            LEFT JOIN tent.part_categories
                                 ON part_categories.id = parts.part_cat_id
                             WHERE inventory_parts.is_spare = 0
                             GROUP BY parts.part_num, parts.name, part_categories.name
@@ -481,10 +475,12 @@ public class LEGOQueries {
 
             System.out.println("Top " + limit + " parts used in the most sets");
             while (resultSet.next()) {
-                System.out.println(resultSet.getString("part_num") + " "
-                                + resultSet.getString("partName") + " ("
-                                + resultSet.getString("categoryName") + ") - "
-                                + resultSet.getInt("setCount") + " sets");
+                System.out.println(
+                        "Part Number: " + resultSet.getString("part_num")
+                                + " | Part Name: " + resultSet.getString("partName")
+                                + " | Category: " + resultSet.getString("categoryName")
+                                + " | Number of Sets: " + resultSet.getInt("setCount")
+                );
             }
             resultSet.close();
             statement.close();
@@ -500,14 +496,14 @@ public class LEGOQueries {
         try {
             String sql = """
                 SELECT parts.name
-                FROM parts
+                FROM tent.parts
                 WHERE parts.part_num IN (
                     SELECT parent_part_num
-                    FROM part_relationships
+                    FROM tent.part_relationships
                 )
                 AND parts.part_num NOT IN (
                     SELECT child_part_num
-                    FROM part_relationships
+                    FROM tent.part_relationships
                 );
                 """;
 
@@ -540,19 +536,19 @@ public class LEGOQueries {
                     t.name AS theme_name,
                     c.name AS color_name,
                     SUM(ip.quantity) AS total_quantity
-                FROM themes t
-                JOIN sets s ON t.id = s.theme_id
-                JOIN inventories i ON s.set_num = i.set_num
-                JOIN inventory_parts ip ON i.id = ip.inventory_id
-                JOIN colors c ON ip.color_id = c.id
+                FROM tent.theme t
+                JOIN tent.sets s ON t.id = s.theme_id
+                JOIN tent.inventories i ON s.set_num = i.set_num
+                JOIN tent.inventory_parts ip ON i.id = ip.inventory_id
+                JOIN tent.colors c ON ip.color_id = c.id
                 GROUP BY t.id, t.name, c.id, c.name
                 HAVING SUM(ip.quantity) = (
                     SELECT MAX(theme_totals.total)
                     FROM (
                         SELECT SUM(ip2.quantity) AS total
-                        FROM inventory_parts ip2
-                        JOIN inventories i2 ON ip2.inventory_id = i2.id
-                        JOIN sets s2 ON i2.set_num = s2.set_num
+                        FROM tent.inventory_parts ip2
+                        JOIN tent.inventories i2 ON ip2.inventory_id = i2.id
+                        JOIN tent.sets s2 ON i2.set_num = s2.set_num
                         WHERE s2.theme_id = t.id
                         GROUP BY ip2.color_id
                     ) AS theme_totals
@@ -567,9 +563,9 @@ public class LEGOQueries {
 
             while (resultSet.next()) {
                 System.out.println(
-                        resultSet.getString("theme_name") + " " +
-                                resultSet.getString("color_name") + " " +
-                                resultSet.getInt("total_quantity")
+                        "Theme Name: " + resultSet.getString("theme_name")
+                                + " | Color Name: " + resultSet.getString("color_name")
+                                + " | Total Quantity: " + resultSet.getInt("total_quantity")
                 );
             }
 
@@ -581,10 +577,10 @@ public class LEGOQueries {
         }
     }
 
-      /*
-    * Query c2: Gets colours that were used for the longest span of years 
-    * and limits the result based on the user's input
-    */
+    /*
+     * Query c2: Gets colours that were used for the longest span of years
+     * and limits the result based on the user's input
+     */
     public void getColorLongestSpanofYears(int numC) {
         try {
             String sql = """
@@ -593,15 +589,15 @@ public class LEGOQueries {
                 MAX(s.year) AS last_year,
                 MAX(s.year) - MIN(s.year) AS years_in_use,
                 COUNT(DISTINCT s.set_num) AS sets_using_color
-         FROM inventory_parts ip
-         JOIN inventories i ON ip.inventory_id = i.id
-         JOIN sets s ON i.set_num = s.set_num
-         JOIN colors c ON ip.color_id = c.id
+         FROM tent.inventory_parts ip
+         JOIN tent.inventories i ON ip.inventory_id = i.id
+         JOIN tent.sets s ON i.set_num = s.set_num
+         JOIN tent.colors c ON ip.color_id = c.id
          WHERE i.version = 1
            AND c.name NOT IN ('Unknown', '[No Color]')
          GROUP BY c.id, c.name
          ORDER BY years_in_use DESC, sets_using_color DESC
-         LIMIT ?;
+         OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY;;
             """;
 
             PreparedStatement statement = connection.prepareStatement(sql);
@@ -610,8 +606,13 @@ public class LEGOQueries {
 
             System.out.println(numC+ "colours used the longests are: ");
             while (resultSet.next()) {
-                System.out.println("Color " + resultSet.getString("color") + " used first in " +resultSet.getString("first_year")+" and used most recently in"+
-                resultSet.getString("last_year")+". It was used  for " + resultSet.getString("years_in_use")+" years. The number of sets using the colour is "+ resultSet.getString("sets_using_color"));
+                System.out.println(
+                        "Color: " + resultSet.getString("color")
+                                + " | First Used: " + resultSet.getInt("first_year")
+                                + " | Most Recently Used: " + resultSet.getInt("last_year")
+                                + " | Years in Use: " + resultSet.getInt("years_in_use")
+                                + " | Number of Sets Using Color: " + resultSet.getInt("sets_using_color")
+                );
             }
             resultSet.close();
             statement.close();
@@ -623,20 +624,21 @@ public class LEGOQueries {
     // ----------------------Queries on Inventories--------------------------
 
     /*
-    * Query i1: Inventories that contain an element which has no entries in the set inventory
-    */
+     * Query i1: Inventories that contain an element which has no entries in the set inventory
+     */
     public void getStandaloneInventoryWithoutElement(int n) {
         try {
             String sql = """
-                SELECT inventory.id  i from inventory 
-                JOIN inventory_parts ip on   inventory.inventory_id = inventory_parts.inventory_id
-                JOIN elements ON inventory_parts.part_num = element.part_num 
-                AND ip.colorid = element.colorid 
-                WHERE element.id = ? 
+                SELECT inventories.id  i from tent.inventories
+                JOIN tent.inventory_parts ip on inventories.id = ip.inventory_id
+                JOIN tent.elements ON ip.part_num = elements.part_num 
+                AND ip.color_id = elements.color_id 
+                WHERE elements.element_id = ? 
                 AND NOT EXISTS (
-                    SELECT inventory_set.inventory_id from inventory_set 
-                    WHERE inventory_set.inventory_id = inventory.inventory_id )
-                        """;
+                           SELECT inventory_sets.inventory_id
+                           FROM tent.inventory_sets
+                           WHERE inventory_sets.inventory_id = inventories.id
+                       ) """;
 
             PreparedStatement statement = connection.prepareStatement(sql);
             statement.setInt(1, n);
@@ -644,7 +646,9 @@ public class LEGOQueries {
 
             System.out.println("Inventories that contain an element of id: "+ n + " not in set inventry  ");
             while (resultSet.next()) {
-                System.out.println(resultSet.getString("i.id"));
+                System.out.println(
+                        "Inventory ID: " + resultSet.getInt("id")
+                );
             }
             resultSet.close();
             statement.close();
@@ -660,24 +664,24 @@ public class LEGOQueries {
         try {
             String sql = """
                 SELECT DISTINCT s.set_num, s.name
-                FROM sets s
-                JOIN inventories i
+                FROM tent.sets s
+                JOIN tent.inventories i
                     ON s.set_num = i.set_num
-                JOIN inventory_parts ip
+                JOIN tent.inventory_parts ip
                     ON i.id = ip.inventory_id
-                JOIN colors c
+                JOIN tent.colors c
                     ON ip.color_id = c.id
                 WHERE c.name = ?
 
                 INTERSECT
 
                 SELECT DISTINCT s.set_num, s.name
-                FROM sets s
-                JOIN inventories i
+                FROM tent.sets s
+                JOIN tent.inventories i
                     ON s.set_num = i.set_num
-                JOIN inventory_parts ip
+                JOIN tent.inventory_parts ip
                     ON i.id = ip.inventory_id
-                JOIN colors c
+                JOIN tent.colors c
                     ON ip.color_id = c.id
                 WHERE c.name = ?
 
@@ -691,8 +695,8 @@ public class LEGOQueries {
             System.out.println("Inventories that contain color " + color1 + " and color"+color2);
             while (resultSet.next()) {
                 System.out.println(
-                        resultSet.getString("set_num") + " " +
-                                resultSet.getString("name")
+                        "Set Number: " + resultSet.getString("set_num")
+                                + " | Set Name: " + resultSet.getString("name")
                 );
             }
             resultSet.close();
@@ -713,9 +717,9 @@ public class LEGOQueries {
             String sql = "";
 
             if (limit == 0) {
-                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets, y1, y2 FROM tent.colors";
+                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets FROM tent.colors";
             } else {
-                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets, y1, y2 FROM tent.colors LIMIT ?";
+                sql = "SELECT id, name, rgb, is_trans, num_parts, num_sets FROM tent.colors ORDER BY id OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY";
             }
 
             PreparedStatement statement = connection.prepareStatement(sql);
@@ -726,13 +730,13 @@ public class LEGOQueries {
 
             System.out.println("View colors");
             while (resultSet.next()) {
-                System.out.println(resultSet.getInt("id") + " "
-                                + resultSet.getString("name") + " "
-                                + resultSet.getString("rgb") + " "
-                                + resultSet.getBoolean("is_trans") + " "
-                                + resultSet.getInt("num_parts") + " "
-                                + resultSet.getString("y1") + " "
-                                + resultSet.getString("y2"));
+                System.out.println(
+                        "Color ID: " + resultSet.getInt("id")
+                                + " | Color Name: " + resultSet.getString("name")
+                                + " | RGB Value: " + resultSet.getString("rgb")
+                                + " | Is Transparent: " + resultSet.getBoolean("is_trans")
+                                + " | Number of Parts: " + resultSet.getInt("num_parts")
+                );
             }
             resultSet.close();
             statement.close();
@@ -752,7 +756,7 @@ public class LEGOQueries {
             if (limit == 0) {
                 sql = "SELECT id, name FROM tent.part_categories";
             } else {
-                sql = "SELECT id, name FROM tent.part_categories LIMIT ?";
+                sql = "SELECT id, name FROM tent.part_categories ORDER BY id OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY";
             }
 
             PreparedStatement statement = connection.prepareStatement(sql);
@@ -763,8 +767,10 @@ public class LEGOQueries {
 
             System.out.println("View colors");
             while (resultSet.next()) {
-                System.out.println(resultSet.getInt("id") + " "
-                                + resultSet.getString("name"));
+                System.out.println(
+                        "ID: " + resultSet.getInt("id")
+                                + " | Name: " + resultSet.getString("name")
+                );
             }
             resultSet.close();
             statement.close();
@@ -773,3 +779,4 @@ public class LEGOQueries {
         }
     }}
 }
+
