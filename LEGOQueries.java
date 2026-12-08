@@ -6,8 +6,8 @@ import java.util.Scanner;
 
 /**
  * Every query the console can run. The connection uses the login in auth.cfg
- * (see DatabaseSetup.connect), so the queries read the same tables that
- * DatabaseSetup creates in that account.
+ * (see DatabaseSetup.connect), and every table name is prefixed with the schema
+ * that login owns, so the queries read the same tables DatabaseSetup creates.
  *
  * Results are printed as columns with headings, PAGE_SIZE rows at a time.
  */
@@ -16,12 +16,14 @@ public class LEGOQueries {
     private static final int MAX_CELL_WIDTH = 50;
 
     private final Connection connection;
+    private final String schema;
     private final Scanner input; // used to ask "more?" between pages; null means no paging
 
     public LEGOQueries(Scanner input) throws IOException, SQLException {
         this.input = input;
         this.connection = DatabaseSetup.connect();
-        System.out.println("Connection to the database has been established.");
+        this.schema = DatabaseSetup.schemaOf(connection);
+        System.out.println("Connected to the database (schema " + schema + ").");
     }
 
     public void shutdown() {
@@ -416,7 +418,7 @@ public class LEGOQueries {
      * so user input can't change the SQL) and prints the result as a table.
      */
     private void run(String title, String sql, Object[] parameters, String... headings) {
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(DatabaseSetup.qualify(sql, schema))) {
             for (int i = 0; i < parameters.length; i++) {
                 statement.setObject(i + 1, parameters[i]);
             }

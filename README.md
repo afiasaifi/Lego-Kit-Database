@@ -49,7 +49,7 @@ username=your_umnetid
 password=your_password
 ```
 
-`auth.cfg` is listed in `.gitignore`, so it won't be committed. Never commit it by hand. Everything you load goes into the account named in your `auth.cfg`.
+`auth.cfg` is listed in `.gitignore`, so it won't be committed. Never commit it by hand. Everything you load goes into your own schema on uranium, which is named after your username (for example `yourid.sets`). The program finds that schema by itself, so each group member gets their own copy of the tables.
 
 ### 3. Load the database
 
@@ -127,6 +127,7 @@ At the `db >` prompt, type `h` to list every command and `q` to quit. Results ar
 | `Could not read auth.cfg` | Run the command from this folder, and check `auth.cfg` exists here. |
 | `The TCP/IP connection to the host uranium.cs.umanitoba.ca ... has failed` | Connect to the VPN (or use a campus network). |
 | `Login failed for user` | Check the username and password in `auth.cfg`. |
+| `The specified schema name "dbo" either does not exist ...` | You're running an old copy of the code. Pull the latest version; it now creates the tables in your own schema. |
 | `... has not been downloaded yet. Run: git lfs pull` | Do step 1 again; the large CSV is still a placeholder. |
 | `make: command not found` (Windows) | Use the Windows commands above. |
 | `Query failed: Invalid object name ...` | The tables don't exist in your account yet. Run `make setup`, or `repopulate` in the console. |
