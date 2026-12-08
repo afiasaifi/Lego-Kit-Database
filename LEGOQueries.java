@@ -1,7 +1,11 @@
+import java.io.FileWriter;
 import java.io.IOException;
+import java.io.Writer;
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
 /**
@@ -9,28 +13,59 @@ import java.util.Scanner;
  * (see DatabaseSetup.connect), and every table name is prefixed with the schema
  * that login owns, so the queries read the same tables DatabaseSetup creates.
  *
- * Results are printed as columns with headings, PAGE_SIZE rows at a time.
+ * Results are printed by TablePrinter as tables with headings, a page at a time.
  */
 public class LEGOQueries {
-    private static final int PAGE_SIZE = 20;
-    private static final int MAX_CELL_WIDTH = 50;
+    /** How many rows the "view" lookups show. */
+    public static final int VIEW_LIMIT = 15;
 
     private final Connection connection;
     private final String schema;
-    private final Scanner input; // used to ask "more?" between pages; null means no paging
+    private final String user;
+    private final Scanner input; // used for paging; null prints every row
+
+    // The last query that ran, so "export" can save its full result.
+    private String lastTitle;
+    private String lastSql;
+    private Object[] lastParameters;
+    private String[] lastHeadings;
+    private int lastRowCount = -1;
 
     public LEGOQueries(Scanner input) throws IOException, SQLException {
         this.input = input;
         this.connection = DatabaseSetup.connect();
         this.schema = DatabaseSetup.schemaOf(connection);
-        System.out.println("Connected to the database (schema " + schema + ").");
+        try (Statement statement = connection.createStatement();
+                ResultSet result = statement.executeQuery("SELECT USER_NAME()")) {
+            result.next();
+            this.user = result.getString(1);
+        }
+    }
+
+    public String user() {
+        return user;
+    }
+
+    public String schema() {
+        return schema;
+    }
+
+    /** Rows returned by the last query, or -1 if it failed or none has run. */
+    public int lastRowCount() {
+        return lastRowCount;
+    }
+
+    public void clearLastRowCount() {
+        lastRowCount = -1;
     }
 
     public void shutdown() {
         try {
-            connection.close();
+            if (!connection.isClosed()) {
+                connection.close();
+            }
         } catch (SQLException e) {
-            System.out.println("Could not close the connection: " + e.getMessage());
+            TablePrinter.error("Could not close the connection: " + e.getMessage());
         }
     }
 
@@ -41,7 +76,7 @@ public class LEGOQueries {
         try {
             new DatabaseSetup(connection).deleteAll();
         } catch (SQLException e) {
-            System.out.println("Delete failed: " + e.getMessage());
+            TablePrinter.error("Delete failed: " + e.getMessage());
         }
     }
 
@@ -50,8 +85,35 @@ public class LEGOQueries {
         try {
             new DatabaseSetup(connection).repopulate();
         } catch (SQLException | IOException e) {
-            System.out.println("Repopulate failed: " + e.getMessage());
+            TablePrinter.error("Repopulate failed: " + e.getMessage());
         }
+    }
+
+    /**
+     * Row counts of the LEGO tables in this schema, in load order. A table that
+     * doesn't exist is missing from the map.
+     */
+    public Map<String, Long> tableCounts() throws SQLException {
+        Map<String, Long> found = new LinkedHashMap<>();
+        String sql = "SELECT t.name, SUM(p.rows) FROM sys.tables t "
+                + "JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1) "
+                + "WHERE t.schema_id = SCHEMA_ID(?) GROUP BY t.name";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, schema);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    found.put(result.getString(1).toLowerCase(), result.getLong(2));
+                }
+            }
+        }
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (ViewTable table : VIEW_TABLES.values()) {
+            Long count = found.get(table.table.toLowerCase());
+            if (count != null) {
+                counts.put(table.table, count);
+            }
+        }
+        return counts;
     }
 
     // ----------------------Queries on Sets--------------------------
@@ -407,134 +469,407 @@ public class LEGOQueries {
         run("Part categories", sql, limit == 0 ? params() : params(limit), "ID", "Category");
     }
 
+
+    // ----------------------Lookups--------------------------
+
+    /** Set numbers in the data end in a version suffix like -1; accept "75192" as well as "75192-1". */
+    private static Object[] setNumberParams(String setNumber) {
+        String trimmed = setNumber.trim();
+        return params(trimmed, trimmed.contains("-") ? trimmed : trimmed + "-1");
+    }
+
+    /** Query l1: everything about one set: theme path, size, versions and minifigs. */
+    public void setDetails(String setNumber) {
+        Object[] numbers = setNumberParams(setNumber);
+        String sql = """
+                WITH themePath AS (
+                    SELECT t.id, t.parent_id, CAST(t.name AS VARCHAR(MAX)) AS path
+                    FROM theme t
+                    JOIN sets s ON s.theme_id = t.id
+                    WHERE s.set_num IN (?, ?)
+                    UNION ALL
+                    SELECT parent.id, parent.parent_id, CAST(parent.name + ' > ' + child.path AS VARCHAR(MAX))
+                    FROM theme parent
+                    JOIN themePath child ON parent.id = child.parent_id
+                )
+                SELECT s.set_num, s.name, s.year,
+                       (SELECT path FROM themePath WHERE parent_id IS NULL) AS themePath,
+                       s.num_parts,
+                       (SELECT COUNT(*) FROM inventories i WHERE i.set_num = s.set_num) AS versions,
+                       (SELECT COALESCE(SUM(im.quantity), 0)
+                        FROM inventories i
+                        JOIN inventory_minifig im ON im.inventory_id = i.id
+                        WHERE i.set_num = s.set_num AND i.version = 1) AS minifigs
+                FROM sets s
+                WHERE s.set_num IN (?, ?);
+                """;
+        Object[] parameters = params(numbers[0], numbers[1], numbers[0], numbers[1]);
+        TablePrinter.Result details = fetch("Set " + setNumber, sql, parameters,
+                "Set Number", "Name", "Year", "Theme", "Parts", "Versions", "Minifigs");
+        if (details == null) {
+            return;
+        }
+        TablePrinter.printRecord(details, null);
+        lastRowCount = details.rows.size();
+        if (details.rows.isEmpty()) {
+            return;
+        }
+
+        String minifigSql = """
+                SELECT m.fig_num, m.name, SUM(im.quantity) AS quantity
+                FROM inventories i
+                JOIN inventory_minifig im ON im.inventory_id = i.id
+                JOIN miniFig m ON m.fig_num = im.fig_num
+                WHERE i.set_num IN (?, ?) AND i.version = 1
+                GROUP BY m.fig_num, m.name
+                ORDER BY m.name;
+                """;
+        TablePrinter.Result minifigs = fetch("Minifigs in this set", minifigSql, numbers,
+                "Minifig Number", "Minifig", "Quantity");
+        if (minifigs != null && !minifigs.rows.isEmpty()) {
+            TablePrinter.printTable(minifigs, input, null);
+        }
+    }
+
+    /** Query l2: minifigs whose name matches, with how many sets they appear in and when. */
+    public void minifigSearch(String name) {
+        String sql = """
+                SELECT m.fig_num, m.name, m.num_parts,
+                       COUNT(DISTINCT i.set_num) AS sets,
+                       MIN(s.year) AS firstYear, MAX(s.year) AS lastYear
+                FROM miniFig m
+                LEFT JOIN inventory_minifig im ON im.fig_num = m.fig_num
+                LEFT JOIN inventories i ON i.id = im.inventory_id
+                LEFT JOIN sets s ON s.set_num = i.set_num
+                WHERE m.name LIKE ?
+                GROUP BY m.fig_num, m.name, m.num_parts
+                ORDER BY sets DESC, m.name;
+                """;
+        run("Minifigs matching '" + name + "'", sql, params("%" + name + "%"),
+                "Minifig Number", "Minifig", "Parts", "Sets", "First Year", "Last Year");
+    }
+
+    /** Query l3: the sets a part is used in (not as a spare), newest first. */
+    public void wherePartIsUsed(String partNumber) {
+        String sql = """
+                SELECT s.set_num, s.name, s.year, c.name AS colorName, SUM(ip.quantity) AS quantity
+                FROM inventory_parts ip
+                JOIN inventories i ON i.id = ip.inventory_id
+                JOIN sets s ON s.set_num = i.set_num
+                JOIN colors c ON c.id = ip.color_id
+                WHERE ip.part_num = ? AND ip.is_spare = 0
+                GROUP BY s.set_num, s.name, s.year, c.name
+                ORDER BY s.year DESC, s.set_num, c.name;
+                """;
+        run("Sets that use part " + partNumber, sql, params(partNumber.trim()),
+                "Set Number", "Set", "Year", "Color", "Quantity");
+    }
+
+    /** Query l4: how a part is related to other parts (prints, molds, alternates and so on). */
+    public void partRelationships(String partNumber) {
+        String sql = """
+                SELECT
+                    CASE WHEN pr.parent_part_num = ? THEN 'has ' ELSE 'is ' END
+                    + CASE pr.rel_type
+                          WHEN 'P' THEN 'print'
+                          WHEN 'R' THEN 'pair'
+                          WHEN 'B' THEN 'sub-part'
+                          WHEN 'M' THEN 'mold variant'
+                          WHEN 'T' THEN 'pattern'
+                          WHEN 'A' THEN 'alternate'
+                          ELSE pr.rel_type END
+                    + CASE WHEN pr.parent_part_num = ? THEN '' ELSE ' of' END AS relationship,
+                    other.part_num, other.name
+                FROM part_relationships pr
+                JOIN parts other ON other.part_num =
+                    CASE WHEN pr.parent_part_num = ? THEN pr.child_part_num ELSE pr.parent_part_num END
+                WHERE pr.parent_part_num = ? OR pr.child_part_num = ?
+                ORDER BY relationship, other.part_num;
+                """;
+        String part = partNumber.trim();
+        run("Parts related to " + part, sql, params(part, part, part, part, part),
+                "Relationship", "Part Number", "Part");
+    }
+
+    // ----------------------More queries--------------------------
+
+    /** Query s5: compare the parts of two sets (first version, spares not counted). */
+    public void compareSets(String first, String second) {
+        Object[] a = setNumberParams(first);
+        Object[] b = setNumberParams(second);
+        String sql = """
+                WITH a AS (
+                    SELECT ip.part_num, ip.color_id, SUM(ip.quantity) AS quantity
+                    FROM inventories i
+                    JOIN inventory_parts ip ON ip.inventory_id = i.id
+                    WHERE i.set_num IN (?, ?) AND i.version = 1 AND ip.is_spare = 0
+                    GROUP BY ip.part_num, ip.color_id
+                ),
+                b AS (
+                    SELECT ip.part_num, ip.color_id, SUM(ip.quantity) AS quantity
+                    FROM inventories i
+                    JOIN inventory_parts ip ON ip.inventory_id = i.id
+                    WHERE i.set_num IN (?, ?) AND i.version = 1 AND ip.is_spare = 0
+                    GROUP BY ip.part_num, ip.color_id
+                )
+                SELECT CASE WHEN a.quantity IS NULL THEN 'only in second'
+                            WHEN b.quantity IS NULL THEN 'only in first'
+                            ELSE 'in both' END AS status,
+                       COALESCE(a.part_num, b.part_num) AS part_num,
+                       p.name, c.name AS colorName,
+                       a.quantity AS firstQuantity, b.quantity AS secondQuantity
+                FROM a
+                FULL OUTER JOIN b ON a.part_num = b.part_num AND a.color_id = b.color_id
+                JOIN parts p ON p.part_num = COALESCE(a.part_num, b.part_num)
+                JOIN colors c ON c.id = COALESCE(a.color_id, b.color_id)
+                ORDER BY status, p.name, c.name;
+                """;
+        run("Parts in " + first + " compared with " + second, sql, params(a[0], a[1], b[0], b[1]),
+                "Status", "Part Number", "Part", "Color", "In First", "In Second");
+    }
+
+    /** Query s6: for each year in a range, how many sets came out, their average size and the biggest one. */
+    public void setsByYearRange(int fromYear, int toYear) {
+        String sql = """
+                WITH ranked AS (
+                    SELECT year, name, num_parts,
+                           ROW_NUMBER() OVER (PARTITION BY year ORDER BY num_parts DESC, set_num) AS position,
+                           COUNT(*) OVER (PARTITION BY year) AS setCount,
+                           AVG(CAST(num_parts AS FLOAT)) OVER (PARTITION BY year) AS avgParts
+                    FROM sets
+                    WHERE year BETWEEN ? AND ?
+                )
+                SELECT year, setCount, avgParts, name, num_parts
+                FROM ranked
+                WHERE position = 1
+                ORDER BY year;
+                """;
+        run("Sets released from " + fromYear + " to " + toYear, sql, params(fromYear, toYear),
+                "Year", "Sets", "Average Parts", "Biggest Set", "Its Parts");
+    }
+
+    /** Query t5: a theme and all of its sub-themes as a tree, with set counts. */
+    public void themeTree(String themeName) {
+        String sql = """
+                WITH tree AS (
+                    SELECT t.id, t.name, 0 AS depth, t.parent_id AS rootParent,
+                           CAST(t.name + CHAR(1) + RIGHT('00000' + CAST(t.id AS VARCHAR(10)), 6) AS VARCHAR(MAX)) AS sortPath
+                    FROM theme t
+                    WHERE t.name LIKE ?
+                    AND NOT EXISTS (
+                        SELECT 1 FROM theme parent
+                        WHERE parent.id = t.parent_id AND parent.name LIKE ?
+                    )
+                    UNION ALL
+                    SELECT child.id, child.name, tree.depth + 1, NULL,
+                           CAST(tree.sortPath + ' > ' + child.name + CHAR(1) + RIGHT('00000' + CAST(child.id AS VARCHAR(10)), 6) AS VARCHAR(MAX))
+                    FROM theme child
+                    JOIN tree ON child.parent_id = tree.id
+                )
+                SELECT REPLICATE('    ', depth) + CASE WHEN depth > 0 THEN '- ' ELSE '' END + name AS themeName,
+                       (SELECT parent.name FROM theme parent WHERE parent.id = tree.rootParent) AS partOf,
+                       id,
+                       (SELECT COUNT(*) FROM sets s WHERE s.theme_id = tree.id) AS setCount
+                FROM tree
+                ORDER BY sortPath COLLATE Latin1_General_BIN2;
+                """;
+        String pattern = "%" + themeName + "%";
+        run("Theme tree for '" + themeName + "'", sql, params(pattern, pattern), "Theme", "Part Of", "Theme ID", "Sets");
+    }
+
+    /** Query c3: for each decade, the three most used colors and how many colors were new. */
+    public void colorTrendsByDecade() {
+        String sql = """
+                WITH colorUse AS (
+                    SELECT (s.year / 10) * 10 AS decade, ip.color_id, SUM(ip.quantity) AS pieces
+                    FROM inventory_parts ip
+                    JOIN inventories i ON i.id = ip.inventory_id
+                    JOIN sets s ON s.set_num = i.set_num
+                    GROUP BY (s.year / 10) * 10, ip.color_id
+                ),
+                firstDecade AS (
+                    SELECT color_id, MIN(decade) AS decade
+                    FROM colorUse
+                    GROUP BY color_id
+                ),
+                ranked AS (
+                    SELECT colorUse.*, ROW_NUMBER() OVER (PARTITION BY decade ORDER BY pieces DESC) AS position
+                    FROM colorUse
+                )
+                SELECT CAST(r.decade AS VARCHAR(4)) + 's' AS decadeName,
+                       MAX(CASE WHEN r.position = 1 THEN c.name END) AS firstColor,
+                       MAX(CASE WHEN r.position = 2 THEN c.name END) AS secondColor,
+                       MAX(CASE WHEN r.position = 3 THEN c.name END) AS thirdColor,
+                       COUNT(*) AS colorsUsed,
+                       (SELECT COUNT(*) FROM firstDecade f WHERE f.decade = r.decade) AS newColors
+                FROM ranked r
+                JOIN colors c ON c.id = r.color_id
+                GROUP BY r.decade
+                ORDER BY r.decade;
+                """;
+        run("Color trends by decade", sql, params(),
+                "Decade", "Most Used", "2nd", "3rd", "Colors Used", "New Colors");
+    }
+
+    // ----------------------Browse tables--------------------------
+
+    /** A table the "view" command can show, with readable column names and its natural order. */
+    static class ViewTable {
+        final String table;
+        final String label;
+        final String columns;
+        final String orderBy;
+        final String description;
+
+        ViewTable(String table, String label, String columns, String orderBy, String description) {
+            this.table = table;
+            this.label = label;
+            this.columns = columns;
+            this.orderBy = orderBy;
+            this.description = description;
+        }
+    }
+
+    /** Every table, keyed by the name the user types. */
+    static final Map<String, ViewTable> VIEW_TABLES = new LinkedHashMap<>();
+
+    static {
+        addView("themes", "theme", "id, name, parent_id", "id", "LEGO themes; parent_id links a sub-theme to its theme");
+        addView("sets", "sets", "set_num, name, year, theme_id, num_parts", "set_num", "Every LEGO set");
+        addView("categories", "part_categories", "id, name", "id", "Part categories (Bricks, Plates, ...)");
+        addView("colors", "colors", "id, name, rgb, is_trans AS transparent, num_parts, num_sets", "id", "Colors parts come in");
+        addView("parts", "parts", "part_num, name, part_cat_id AS category_id, part_material", "part_num", "Every LEGO part");
+        addView("minifigs", "miniFig", "fig_num, name, num_parts", "fig_num", "Minifigures");
+        addView("elements", "elements", "element_id, part_num, color_id, design_id", "element_id", "A part in one specific color");
+        addView("inventories", "inventories", "id, version, set_num", "id", "Each version of a set's contents");
+        addView("relationships", "part_relationships", "rel_type, child_part_num, parent_part_num", "parent_part_num, child_part_num",
+                "How parts relate (P print, M mold, A alternate, ...)");
+        addView("inventory-minifigs", "inventory_minifig", "inventory_id, fig_num, quantity", "inventory_id, fig_num", "Minifigs in each inventory");
+        addView("inventory-sets", "inventory_sets", "inventory_id, set_num, quantity", "inventory_id, set_num", "Sets packed inside other sets");
+        addView("inventory-parts", "inventory_parts", "inventory_id, part_num, color_id, quantity, is_spare", "inventory_part_id", "Parts in each inventory");
+    }
+
+    private static void addView(String key, String table, String columns, String orderBy, String description) {
+        VIEW_TABLES.put(key, new ViewTable(table, key, columns, orderBy, description));
+    }
+
+    /** Finds a table by what the user typed: "sets", "set", "part_categories", "inventory parts" and so on. */
+    public static ViewTable findViewTable(String typed) {
+        String key = typed.trim().toLowerCase().replace('_', '-').replace(' ', '-');
+        for (ViewTable view : VIEW_TABLES.values()) {
+            String table = view.table.toLowerCase().replace('_', '-');
+            if (key.equals(view.label) || key.equals(table) || (key + "s").equals(view.label) || (key + "s").equals(table)) {
+                return view;
+            }
+        }
+        if (key.equals("theme")) {
+            return VIEW_TABLES.get("themes");
+        }
+        if (key.equals("category")) {
+            return VIEW_TABLES.get("categories");
+        }
+        if (key.equals("minifig") || key.equals("figs")) {
+            return VIEW_TABLES.get("minifigs");
+        }
+        return null;
+    }
+
+    /** Shows the first VIEW_LIMIT rows of a table, and how many rows it has in total. */
+    public void viewTable(ViewTable view) {
+        long total;
+        try (Statement statement = connection.createStatement();
+                ResultSet result = statement.executeQuery(
+                        DatabaseSetup.qualify("SELECT COUNT(*) FROM " + view.table, schema))) {
+            result.next();
+            total = result.getLong(1);
+        } catch (SQLException e) {
+            reportFailure(e);
+            return;
+        }
+        String sql = "SELECT TOP (?) " + view.columns + " FROM " + view.table + " ORDER BY " + view.orderBy;
+        String title = view.label + ": " + view.description + " (first " + Math.min(VIEW_LIMIT, total)
+                + " of " + TablePrinter.plural(total, "row") + ")";
+        run(title, sql, params(VIEW_LIMIT));
+    }
+
     // ---------------------Running queries and printing results----------------------------------
 
     private static Object[] params(Object... values) {
         return values;
     }
 
-    /**
-     * Runs a query with the given parameters (always through a PreparedStatement,
-     * so user input can't change the SQL) and prints the result as a table.
-     */
+    /** Runs a query, prints it as a table and remembers it for "export". */
     private void run(String title, String sql, Object[] parameters, String... headings) {
+        TablePrinter.Result result = fetch(title, sql, parameters, headings);
+        if (result == null) {
+            return;
+        }
+        lastTitle = title;
+        lastSql = sql;
+        lastParameters = parameters;
+        lastHeadings = headings;
+        TablePrinter.printTable(result, input, null);
+    }
+
+    /**
+     * Runs a query (always through a PreparedStatement, so user input can't change the SQL)
+     * and reads every row. Returns null, after printing why, if the query fails.
+     */
+    private TablePrinter.Result fetch(String title, String sql, Object[] parameters, String... headings) {
+        long start = System.currentTimeMillis();
         try (PreparedStatement statement = connection.prepareStatement(DatabaseSetup.qualify(sql, schema))) {
             for (int i = 0; i < parameters.length; i++) {
                 statement.setObject(i + 1, parameters[i]);
             }
             try (ResultSet resultSet = statement.executeQuery()) {
-                printTable(title, resultSet, headings);
+                ResultSetMetaData metaData = resultSet.getMetaData();
+                int columns = metaData.getColumnCount();
+                String[] header = new String[columns];
+                for (int c = 0; c < columns; c++) {
+                    header[c] = c < headings.length ? headings[c] : TablePrinter.headingFor(metaData.getColumnLabel(c + 1));
+                }
+                List<Object[]> rows = new ArrayList<>();
+                while (resultSet.next()) {
+                    Object[] row = new Object[columns];
+                    for (int c = 0; c < columns; c++) {
+                        row[c] = resultSet.getObject(c + 1);
+                    }
+                    rows.add(row);
+                }
+                lastRowCount = rows.size();
+                return new TablePrinter.Result(title, header, rows, System.currentTimeMillis() - start);
             }
         } catch (SQLException e) {
-            System.out.println("Query failed: " + e.getMessage());
-            System.out.println("If the tables were deleted, run 'repopulate' first.");
+            lastRowCount = -1;
+            reportFailure(e);
+            return null;
         }
     }
 
-    /** Prints a result set in columns, PAGE_SIZE rows per page, with the headings above each page. */
-    private void printTable(String title, ResultSet resultSet, String... headings) throws SQLException {
-        ResultSetMetaData metaData = resultSet.getMetaData();
-        int columnCount = metaData.getColumnCount();
-        String[] header = new String[columnCount];
-        for (int c = 0; c < columnCount; c++) {
-            header[c] = c < headings.length ? headings[c] : metaData.getColumnLabel(c + 1);
-        }
-
-        System.out.println();
-        System.out.println(title);
-
-        List<String[]> page = new ArrayList<>();
-        int total = 0;
-        boolean hasRow = resultSet.next();
-        while (hasRow) {
-            String[] row = new String[columnCount];
-            for (int c = 0; c < columnCount; c++) {
-                row[c] = formatValue(resultSet.getObject(c + 1));
-            }
-            page.add(row);
-            total++;
-            hasRow = resultSet.next();
-
-            if (page.size() == PAGE_SIZE && hasRow) {
-                printPage(header, page);
-                page.clear();
-                if (!askForMore(total)) {
-                    System.out.println("Stopped after " + total + " rows.");
-                    return;
-                }
-            }
-        }
-        if (!page.isEmpty() || total == 0) {
-            printPage(header, page);
-        }
-        System.out.println(total == 0 ? "No results." : total + (total == 1 ? " row." : " rows."));
-    }
-
-    private static String formatValue(Object value) {
-        String text;
-        if (value == null) {
-            text = "-";
-        } else if (value instanceof Boolean) {
-            text = (Boolean) value ? "yes" : "no";
-        } else if (value instanceof Double || value instanceof Float) {
-            text = String.format("%.1f", ((Number) value).doubleValue());
-        } else {
-            text = value.toString();
-        }
-        if (text.length() > MAX_CELL_WIDTH) {
-            text = text.substring(0, MAX_CELL_WIDTH - 3) + "...";
-        }
-        return text;
-    }
-
-    private static void printPage(String[] header, List<String[]> rows) {
-        int[] widths = new int[header.length];
-        for (int c = 0; c < header.length; c++) {
-            widths[c] = header[c].length();
-            for (String[] row : rows) {
-                widths[c] = Math.max(widths[c], row[c].length());
-            }
-        }
-
-        StringBuilder line = new StringBuilder();
-        StringBuilder rule = new StringBuilder();
-        for (int c = 0; c < header.length; c++) {
-            line.append(pad(header[c], widths[c]));
-            rule.append("-".repeat(widths[c]));
-            if (c < header.length - 1) {
-                line.append(" | ");
-                rule.append("-+-");
-            }
-        }
-        System.out.println(line.toString().stripTrailing());
-        System.out.println(rule);
-
-        for (String[] row : rows) {
-            line.setLength(0);
-            for (int c = 0; c < row.length; c++) {
-                line.append(pad(row[c], widths[c]));
-                if (c < row.length - 1) {
-                    line.append(" | ");
-                }
-            }
-            System.out.println(line.toString().stripTrailing());
+    private void reportFailure(SQLException e) {
+        TablePrinter.error("The query failed: " + e.getMessage());
+        if (e.getMessage() != null && e.getMessage().contains("Invalid object name")) {
+            TablePrinter.hint("The tables aren't loaded. Type 'repopulate' to load them.");
         }
     }
 
-    private static String pad(String text, int width) {
-        return text + " ".repeat(width - text.length());
-    }
-
-    /** Asks whether to show the next page. Returns false if the user types q or input ends. */
-    private boolean askForMore(int shown) {
-        if (input == null) {
-            return true;
+    /** Saves the full result of the last query (all rows, not just one page) as a CSV file. */
+    public void exportLast(String fileName) {
+        if (lastSql == null) {
+            TablePrinter.error("Run a query first, then export it.");
+            return;
         }
-        System.out.print("-- " + shown + " rows shown. Press Enter for more, or q to stop: ");
-        if (!input.hasNextLine()) {
-            System.out.println();
-            return false;
+        TablePrinter.Result result = fetch(lastTitle, lastSql, lastParameters, lastHeadings);
+        if (result == null) {
+            return;
         }
-        return !input.nextLine().trim().equalsIgnoreCase("q");
+        try (Writer out = new FileWriter(fileName)) {
+            TablePrinter.writeCsv(result, out);
+        } catch (IOException e) {
+            TablePrinter.error("Could not write " + fileName + ": " + e.getMessage());
+            return;
+        }
+        System.out.println(TablePrinter.green("Saved " + TablePrinter.plural(result.rows.size(), "row")
+                + " of \"" + lastTitle + "\" to " + fileName));
     }
 }
