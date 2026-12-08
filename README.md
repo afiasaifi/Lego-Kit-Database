@@ -102,14 +102,14 @@ javac -cp ".;mssql-jdbc-11.2.0.jre11.jar" ConsoleUI.java LEGOQueries.java Databa
 java -cp ".;mssql-jdbc-11.2.0.jre11.jar" ConsoleUI
 ```
 
-At the `db >` prompt, type `h` to list every command and `q` to quit.
+At the `db >` prompt, type `h` to list every command and `q` to quit. Results are shown 20 rows at a time: press Enter for the next page or type `q` to stop. Put names with spaces in double quotes, for example `s1 "Star Wars"`.
 
 ### 5. What to test
 
-- **Every command in the help list,** with sensible arguments, for example `t1 5` or `m1 2020`. Results should have headings and a reasonable number of rows.
+- **Every command in the help list,** with sensible arguments, for example `t1 5`, `m1 2020` or `i2 Red "Light Bluish Gray"`. Results should have headings and a reasonable number of rows.
 - **Missing or wrong arguments:** `t1` with no number, `t1 abc`, `m1 -5`, and a made-up command. Each should print a message and return to the prompt, never crash.
 - **SQL injection:** give a command that takes text (such as `s1` or `s4`) an argument like `' OR 1=1 --`, for example `s1 ' OR 1=1 --`. It should be searched for as plain text (and usually find nothing), not change the query.
-- **Delete and reload:** run `deleteall` (answer `y`), check that a query now reports an error instead of crashing, then run `repopulate` and check that queries work again.
+- **Delete and reload:** run `deleteall` (answer `y`), check that a query now prints a "Query failed" message instead of crashing, then run `repopulate` and check that queries work again.
 
 ### Make commands
 
@@ -129,7 +129,7 @@ At the `db >` prompt, type `h` to list every command and `q` to quit.
 | `Login failed for user` | Check the username and password in `auth.cfg`. |
 | `... has not been downloaded yet. Run: git lfs pull` | Do step 1 again; the large CSV is still a placeholder. |
 | `make: command not found` (Windows) | Use the Windows commands above. |
-| `make run` stops with compile errors in another file | `make setup` still works on its own, because it only compiles `DatabaseSetup.java`. |
+| `Query failed: Invalid object name ...` | The tables don't exist in your account yet. Run `make setup`, or `repopulate` in the console. |
 
 ## Data validation
 
@@ -152,14 +152,9 @@ python -m pip install pandas
 
 For MacOS:
 ```
-
-
 python3 -m venv .venv
 source .venv/bin/activate
 
 python -m pip install --upgrade pip
 python -m pip install pandas
 ```
-Running the code on Aviary
-- use the make command
-- type out java -cp .:mssql-jdbc-11.2.0.jre11.jar ConsoleUI
