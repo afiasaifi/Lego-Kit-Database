@@ -812,33 +812,71 @@ public class LEGOQueries {
     }
 
     /**
-     * Runs a query (always through a PreparedStatement, so user input can't change the SQL)
-     * and reads every row. Returns null, after printing why, if the query fails.
+     * Returns either a regular statement or a prepared statement depending on
+     * whether there are any arguments for the given query. This eliminates unnecessary
+     * prepared statement use.
+     */
+    private Statement createStatement(String sql, Object[] parameters) throws SQLException {
+        if (parameters.length == 0) {
+            return connection.createStatement();
+        }
+
+        PreparedStatement statement = connection.prepareStatement(sql);
+
+        for (int i = 0; i < parameters.length; i++) {
+            statement.setObject(i + 1, parameters[i]);
+        }
+
+        return statement;
+    }
+
+    /**
+     * Runs a query and reads every row. Returns null, after printing why, if the query fails.
      */
     private TablePrinter.Result fetch(String title, String sql, Object[] parameters, String... headings) {
         long start = System.currentTimeMillis();
-        try (PreparedStatement statement = connection.prepareStatement(DatabaseSetup.qualify(sql, schema))) {
-            for (int i = 0; i < parameters.length; i++) {
-                statement.setObject(i + 1, parameters[i]);
+        String qualifiedSql = DatabaseSetup.qualify(sql, schema);
+
+        try (Statement statement = createStatement(qualifiedSql, parameters)) {
+
+            ResultSet resultSet;
+
+            if (parameters.length == 0) {
+                resultSet = statement.executeQuery(qualifiedSql);
+            } else {
+                resultSet = ((PreparedStatement) statement).executeQuery();
             }
-            try (ResultSet resultSet = statement.executeQuery()) {
+
+            try (resultSet) {
+
                 ResultSetMetaData metaData = resultSet.getMetaData();
                 int columns = metaData.getColumnCount();
                 String[] header = new String[columns];
+
                 for (int c = 0; c < columns; c++) {
-                    header[c] = c < headings.length ? headings[c] : TablePrinter.headingFor(metaData.getColumnLabel(c + 1));
+                    header[c] = c < headings.length
+                            ? headings[c]
+                            : TablePrinter.headingFor(metaData.getColumnLabel(c + 1));
                 }
+
                 List<Object[]> rows = new ArrayList<>();
+
                 while (resultSet.next()) {
                     Object[] row = new Object[columns];
+
                     for (int c = 0; c < columns; c++) {
                         row[c] = resultSet.getObject(c + 1);
                     }
+
                     rows.add(row);
                 }
+
                 lastRowCount = rows.size();
-                return new TablePrinter.Result(title, header, rows, System.currentTimeMillis() - start);
+
+                return new TablePrinter.Result(title, header, rows,
+                        System.currentTimeMillis() - start);
             }
+
         } catch (SQLException e) {
             lastRowCount = -1;
             reportFailure(e);
