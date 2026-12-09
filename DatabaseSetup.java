@@ -5,11 +5,14 @@ import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Creates, deletes and repopulates the LEGO database on uranium.
@@ -19,6 +22,10 @@ import java.util.Properties;
  *   java -cp .:mssql-jdbc-11.2.0.jre11.jar DatabaseSetup delete      (drop all tables)
  *
  * Or from the console with the deleteall / repopulate commands.
+ *
+ * Every table lives in the schema owned by the login in auth.cfg (on uranium each
+ * student has a schema named after their username), so the SQL below is written
+ * without a schema and qualify() adds it before it is sent.
  */
 public class DatabaseSetup {
 
@@ -31,6 +38,10 @@ public class DatabaseSetup {
             "inventory_minifig", "inventory_sets", "inventory_parts", "part_relationships",
             "inventories", "elements", "miniFig", "parts", "colors", "part_categories", "sets", "theme"
     };
+
+    // Matches a table name right after a keyword that names a table, e.g. "FROM sets" or "REFERENCES theme(".
+    private static final Pattern TABLE_REFERENCE = Pattern.compile(
+            "\\b(TABLE|REFERENCES|INSERT INTO|UPDATE|FROM|JOIN)\\s+(" + String.join("|", DROP_ORDER) + ")\\b");
 
     // Parents before children, so every foreign key has something to point to.
     private static final String[] CREATE_TABLES = {
@@ -177,9 +188,11 @@ public class DatabaseSetup {
     };
 
     private final Connection connection;
+    private final String schema;
 
-    public DatabaseSetup(Connection connection) {
+    public DatabaseSetup(Connection connection) throws SQLException {
         this.connection = connection;
+        this.schema = schemaOf(connection);
     }
 
     public static void main(String[] args) {
@@ -225,13 +238,35 @@ public class DatabaseSetup {
         return DriverManager.getConnection(url);
     }
 
+    /**
+     * The schema this login owns (on uranium, the one named after the username).
+     * Falls back to the login's default schema if it owns none.
+     */
+    public static String schemaOf(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement();
+                ResultSet result = statement.executeQuery(
+                        "SELECT COALESCE((SELECT TOP 1 name FROM sys.schemas WHERE principal_id = USER_ID() ORDER BY name),"
+                                + " SCHEMA_NAME())")) {
+            result.next();
+            return result.getString(1);
+        }
+    }
+
+    /** Puts the schema in front of every table name in the SQL, e.g. FROM sets becomes FROM [ariguzcd].sets. */
+    public static String qualify(String sql, String schema) {
+        String prefix = "[" + schema.replace("]", "]]") + "].";
+        Matcher matcher = TABLE_REFERENCE.matcher(sql);
+        return matcher.replaceAll(match -> Matcher.quoteReplacement(match.group(1) + " " + prefix + match.group(2)));
+    }
+
     /** Drops every table, so the database is empty. */
     public void deleteAll() throws SQLException {
-        System.out.println("Deleting all tables...");
+        System.out.println("Deleting all tables in schema " + schema + "...");
         try (Statement statement = connection.createStatement()) {
             for (String table : DROP_ORDER) {
+                String name = "[" + schema.replace("]", "]]") + "]." + table;
                 // OBJECT_ID works on every SQL Server version, unlike DROP TABLE IF EXISTS.
-                statement.executeUpdate("IF OBJECT_ID('" + table + "', 'U') IS NOT NULL DROP TABLE " + table);
+                statement.executeUpdate("IF OBJECT_ID('" + name.replace("'", "''") + "', 'U') IS NOT NULL DROP TABLE " + name);
             }
         }
         System.out.println("All tables deleted.");
@@ -256,7 +291,7 @@ public class DatabaseSetup {
         System.out.println("Creating tables...");
         try (Statement statement = connection.createStatement()) {
             for (String sql : CREATE_TABLES) {
-                statement.executeUpdate(sql);
+                statement.executeUpdate(qualify(sql, schema));
             }
         }
         System.out.println("Tables created.");
@@ -295,7 +330,7 @@ public class DatabaseSetup {
         int lineNumber = 1;
 
         try (BufferedReader reader = new BufferedReader(new FileReader(path));
-                PreparedStatement statement = connection.prepareStatement(load.sql)) {
+                PreparedStatement statement = connection.prepareStatement(qualify(load.sql, schema))) {
             reader.readLine(); // header
             String line;
             while ((line = reader.readLine()) != null) {
